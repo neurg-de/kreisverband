@@ -4,7 +4,7 @@ Contributors: severinkistner
 Requires at least: 6.4
 Tested up to: 6.9
 Requires PHP: 8.1
-Stable tag: 0.12.2
+Stable tag: 0.12.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -51,6 +51,11 @@ Als Administrator unter Verband eine Untergliederung anlegen und eine lokale Sta
 Keine. Alle Funktionen (Events, SEO, Kontaktformular, Cookie-Consent) sind im Theme integriert.
 
 == Changelog ==
+
+= 0.12.3 =
+* Desktop-Layout in OV-Beiträgen behoben: Linke Seitennavigation und darunterliegende Kontakt-Box überlagern sich bei längeren Menüs oder beim Scrollen nicht mehr (`grid-template-rows: auto 1fr` + nicht-überlappende Stapelung).
+* Hauptnavigation oben vergrößert (`18–19 px` fett) und besser lesbar gemacht – auch für Ortsverbands-Menüs.
+* Hero-Titelbilder spürbar heller und freundlicher abgestimmt bei gleichzeitig gut lesbarer weißer Überschrift durch optimierten Textschatten.
 
 = 0.12.2 =
 * Fehler behoben, bei dem auf nicht-singulären Seiten (z. B. Startseite mit Beitragsliste, Termin-Archiv oder Suche) der Header-, Sidebar- und Social-Kontext versehentlich die Zuordnung des ersten Beitrags im Loop übernahm.

@@ -37,9 +37,9 @@
         background: var(--hero-overlay,
             linear-gradient(
                 to top,
-                rgba(0, 0, 0, 0.65) 0%,
-                rgba(0, 0, 0, 0.3) 50%,
-                rgba(0, 0, 0, 0.15) 100%
+                rgba(0, 0, 0, 0.34) 0%,
+                rgba(0, 0, 0, 0.18) 50%,
+                rgba(0, 0, 0, 0.06) 100%
             )
         );
     }
@@ -62,6 +62,7 @@
         letter-spacing: 0.08em;
         color: var(--hero-text-dim);
         margin-bottom: var(--space-3);
+        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
     }
 
     &__title {
@@ -71,18 +72,19 @@
         color: var(--hero-text);
         margin: 0 0 var(--space-4);
         line-height: 1.15;
-        text-shadow: 0 2px 20px rgba(0, 0, 0, 0.3);
+        text-shadow: 0 2px 16px rgba(0, 0, 0, 0.55), 0 1px 4px rgba(0, 0, 0, 0.45);
     }
 
     &__subtitle {
         font-size: clamp(1rem, 2.5vw, 1.35rem);
         color: var(--hero-text);
-        opacity: 0.9;
+        opacity: 0.95;
         margin: 0 0 var(--space-8);
         line-height: 1.5;
         max-width: 600px;
         margin-left: auto;
         margin-right: auto;
+        text-shadow: 0 1px 10px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
     }
 
     &__actions {
@@ -246,9 +248,9 @@
     .gk-hero {
         --hero-overlay: linear-gradient(
             to top,
-            rgba(0, 0, 0, 0.75) 0%,
-            rgba(0, 0, 0, 0.4) 50%,
-            rgba(0, 0, 0, 0.25) 100%
+            rgba(0, 0, 0, 0.40) 0%,
+            rgba(0, 0, 0, 0.22) 50%,
+            rgba(0, 0, 0, 0.08) 100%
         );
         --hero-btn-text: var(--tanne-900);
     }
@@ -369,7 +371,7 @@ body:has(.gk-hero:not(.gk-hero--minimal)):not(:has(.gk-hierarchy-bar)) {
             right: 0;
             height: 120px;
             z-index: 3;
-            background: linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 0%, transparent 100%);
+            background: linear-gradient(to bottom, rgba(0, 0, 0, 0.28) 0%, transparent 100%);
             pointer-events: none;
         }
     }

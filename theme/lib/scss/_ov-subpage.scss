@@ -30,9 +30,15 @@
 // article spans both rows.
 .subpage__grid--sidebar {
     @media (min-width: 768px) {
+        grid-template-rows: auto 1fr;
+        align-items: start;
+
         > .subpage__nav {
             grid-column: 1;
             grid-row: 1;
+            position: static; // Never slide over the contact sidebar stacked in row 2
+            max-height: none;
+            overflow: visible;
         }
 
         > .subpage__main {
@@ -44,6 +50,8 @@
             grid-column: 1;
             grid-row: 2;
             align-self: start;
+            padding-top: var(--space-5);
+            border-top: 1px solid var(--color-border);
         }
     }
 }
@@ -60,6 +68,8 @@
         position: sticky;
         top: calc(var(--space-8) + 60px); // below sticky nav
         align-self: start;
+        max-height: calc(100vh - 110px);
+        overflow-y: auto;
     }
 }
 
