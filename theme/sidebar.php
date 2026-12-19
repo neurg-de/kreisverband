@@ -5,8 +5,7 @@
  * @package Neurg_Kreisverband
  */
 
-global $post;
-$gk_ov_slug = isset( $post ) ? gk_get_post_zuordnung_slug( $post->ID ) : '';
+$gk_ov_slug = function_exists( 'gk_legal_context_slug' ) ? gk_legal_context_slug() : 'kreisverband';
 $gk_is_ov   = '' !== $gk_ov_slug && 'kreisverband' !== $gk_ov_slug;
 ?>
 

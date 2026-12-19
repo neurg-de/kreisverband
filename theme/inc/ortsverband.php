@@ -198,9 +198,42 @@ function gk_get_zuordnung_legal_page( $zuordnung_slug, $type ) {
 }
 
 /**
+ * Resolve the active child-chapter slug for the current request, or empty string on root/non-singular pages.
+ *
+ * @return string
+ */
+function gk_current_request_ov_slug() {
+    $archive = function_exists( 'gk_ov_subpage_context' ) ? gk_ov_subpage_context() : null;
+    if ( ! $archive && function_exists( 'gk_ov_news_context' ) ) {
+        $archive = gk_ov_news_context();
+    }
+    if ( $archive && ! empty( $archive['term']->slug ) ) {
+        $slug = sanitize_title( (string) $archive['term']->slug );
+        return 'kreisverband' !== $slug ? $slug : '';
+    }
+    $context = get_query_var( 'gk_ov_context' );
+    if ( is_string( $context ) && '' !== $context ) {
+        $slug = sanitize_title( $context );
+        return 'kreisverband' !== $slug ? $slug : '';
+    }
+    if ( is_singular() ) {
+        $slug = gk_public_post_zuordnung_slug( get_queried_object_id() );
+        return ( '' !== $slug && 'kreisverband' !== $slug ) ? $slug : '';
+    }
+    return '';
+}
+
+/**
  * Resolve the legal context from the queried page or explicit OV route.
  */
 function gk_legal_context_slug() {
+    $archive = function_exists( 'gk_ov_subpage_context' ) ? gk_ov_subpage_context() : null;
+    if ( ! $archive && function_exists( 'gk_ov_news_context' ) ) {
+        $archive = gk_ov_news_context();
+    }
+    if ( $archive && ! empty( $archive['term']->slug ) ) {
+        return sanitize_title( (string) $archive['term']->slug );
+    }
     $slug = get_query_var( 'gk_ov_context' );
     if ( ! $slug && is_singular() ) {
         $slug = gk_public_post_zuordnung_slug( get_queried_object_id() );
@@ -504,9 +537,7 @@ function gk_get_ov_homepage_option( $term_id, $key, $default = '' ) { // phpcs:i
  * Mobile:  compact horizontal row at the top of the page.
  */
 function gk_context_social_bar() {
-    global $post;
-
-    $slug = isset( $post ) ? gk_public_post_zuordnung_slug( $post->ID ) : '';
+    $slug = gk_legal_context_slug();
     if ( empty( $slug ) ) {
         $slug = 'kreisverband';
     }
@@ -533,7 +564,7 @@ function gk_context_social_bar() {
 				continue;
             }
 			?>
-            <li><a href="<?php echo esc_url( $url ); ?>" target="_blank" rel="noopener" title="<?php echo esc_attr( $def['label'] ); ?>"><i class="<?php echo esc_attr( $def['icon'] ); ?>" aria-hidden="true"></i><span class="screen-reader-text"><?php echo esc_html( $def['label'] ); ?></span></a></li>
+            <li><a href="<?php echo esc_url( $url ); ?>" target="_blank" rel="noopener noreferrer" title="<?php echo esc_attr( $def['label'] ); ?>"><?php echo gk_icon( $def['icon'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon(). ?><span class="screen-reader-text"><?php echo esc_html( $def['label'] ); ?></span></a></li>
         <?php endforeach; ?>
         </ul>
     </nav>

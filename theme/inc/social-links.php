@@ -223,9 +223,8 @@ function gk_social_links_bar( $links, $args = array() ) {
  */
 function gk_get_context_social_links() {
     $slug = function_exists( 'gk_legal_context_slug' ) ? gk_legal_context_slug() : '';
-    if ( empty( $slug ) ) {
-        global $post;
-        $slug = isset( $post ) ? gk_public_post_zuordnung_slug( $post->ID ) : '';
+    if ( empty( $slug ) && is_singular() ) {
+        $slug = gk_public_post_zuordnung_slug( get_queried_object_id() );
     }
     if ( empty( $slug ) ) {
         $slug = 'kreisverband';

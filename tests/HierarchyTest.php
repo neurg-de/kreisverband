@@ -293,4 +293,31 @@ class HierarchyTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-descendant="1"', $html );
 		$this->assertStringContainsString( 'AG Klima Musterstadt', $html );
 	}
+
+	public function test_non_singular_home_and_archives_do_not_leak_first_loop_post_scope() {
+		$ag_post = (int) self::factory()->post->create(
+			array(
+				'post_type'   => 'post',
+				'post_status' => 'publish',
+				'post_title'  => 'Neuester Beitrag aus der AG',
+			)
+		);
+		wp_set_object_terms( $ag_post, array( $this->ag_id ), 'gk_zuordnung' );
+
+		// Simulate visiting the root blog index where global $post is the AG post.
+		$this->go_to( home_url( '/' ) );
+		global $post;
+		$post = get_post( $ag_post );
+		setup_postdata( $post );
+
+		$this->assertFalse( is_singular() );
+		$this->assertSame( '', gk_current_request_ov_slug() );
+		$this->assertSame( 'kreisverband', gk_legal_context_slug() );
+
+		// Visiting the singular AG post itself DOES resolve the AG scope.
+		$this->go_to( get_permalink( $ag_post ) );
+		$this->assertTrue( is_singular() );
+		$this->assertSame( 'ag-klima-musterstadt', gk_current_request_ov_slug() );
+		$this->assertSame( 'ag-klima-musterstadt', gk_legal_context_slug() );
+	}
 }
