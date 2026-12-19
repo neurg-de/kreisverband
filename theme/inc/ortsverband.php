@@ -109,13 +109,50 @@ function gk_post_is_ov( $post_id = null ) {
  * @return array Associative array of contact fields.
  */
 function gk_get_ov_contact( $term_id ) {
-    $fields  = array( 'www', 'email', 'facebook', 'twitter', 'tiktok', 'threads', 'mastodon', 'insta', 'telefon', 'anschrift' );
+    $fields  = array( 'www', 'email', 'facebook', 'twitter', 'tiktok', 'threads', 'mastodon', 'bluesky', 'youtube', 'insta', 'telefon', 'anschrift' );
     $contact = array();
     foreach ( $fields as $field ) {
         $contact[ $field ] = get_term_meta( $term_id, '_gk_contact_' . $field, true );
     }
     $contact['email'] = gk_validate_public_email( $contact['email'] );
     $contact['www']   = gk_public_website_url( $contact['www'] );
+    return $contact;
+}
+
+/**
+ * Resolve contact data with ancestor-chain inheritance (Self -> Parent -> ... -> Root).
+ *
+ * Empty email, phone, or address fields inherit from the nearest ancestor that defines them.
+ *
+ * @param int $term_id Chapter term ID.
+ * @return array
+ */
+function gk_get_ov_contact_inherited( $term_id ) {
+    $contact = gk_get_ov_contact( $term_id );
+    $need    = array( 'email', 'telefon', 'anschrift' );
+    if ( function_exists( 'gk_get_node_ancestors' ) ) {
+        foreach ( gk_get_node_ancestors( $term_id, false ) as $ancestor ) {
+            if ( gk_is_root_term( $ancestor ) ) {
+                break;
+            }
+            $anc_contact = gk_get_ov_contact( $ancestor->term_id );
+            foreach ( $need as $key ) {
+                if ( '' === (string) $contact[ $key ] && '' !== (string) $anc_contact[ $key ] ) {
+                    $contact[ $key ] = $anc_contact[ $key ];
+                }
+            }
+        }
+    }
+    $kv = function_exists( 'gk_get_kv_info' ) ? gk_get_kv_info() : array();
+    if ( '' === (string) $contact['email'] && ! empty( $kv['email'] ) ) {
+        $contact['email'] = gk_validate_public_email( $kv['email'] );
+    }
+    if ( '' === (string) $contact['telefon'] && ! empty( $kv['phone'] ) ) {
+        $contact['telefon'] = (string) $kv['phone'];
+    }
+    if ( '' === (string) $contact['anschrift'] && ! empty( $kv['address'] ) ) {
+        $contact['anschrift'] = (string) $kv['address'];
+    }
     return $contact;
 }
 
@@ -132,7 +169,7 @@ function gk_get_ov_homepage_id( $term_id ) {
 /**
  * Get the impressum or datenschutz page ID for a zuordnung slug.
  *
- * Checks the zuordnung term meta first, falls back to global KV info.
+ * Walks the N-layer ancestor chain (Self -> Parent -> ... -> Root) before falling back to root KV settings.
  *
  * @param string $zuordnung_slug The zuordnung slug.
  * @param string $type           'impressum' or 'datenschutz'.
@@ -144,9 +181,17 @@ function gk_get_zuordnung_legal_page( $zuordnung_slug, $type ) {
     }
     $term = get_term_by( 'slug', $zuordnung_slug, 'gk_zuordnung' );
     if ( $term && ! is_wp_error( $term ) ) {
-        $page_id = gk_public_page_id( get_term_meta( $term->term_id, '_gk_' . $type . '_page', true ) );
-        if ( $page_id ) {
-            return $page_id;
+        $chain = function_exists( 'gk_get_node_ancestors' )
+            ? gk_get_node_ancestors( $term->term_id, true )
+            : array( $term );
+        foreach ( $chain as $node ) {
+            if ( 'kreisverband' === $node->slug ) {
+                continue;
+            }
+            $page_id = gk_public_page_id( get_term_meta( $node->term_id, '_gk_' . $type . '_page', true ) );
+            if ( $page_id ) {
+                return $page_id;
+            }
         }
     }
     return gk_public_page_id( gk_get_kv_info( $type . '_page' ) );
@@ -511,28 +556,33 @@ function gk_register_ov_context_query_var( $vars ) {
 add_filter( 'query_vars', 'gk_register_ov_context_query_var' );
 
 /**
- * Add rewrite rules for OV-scoped abteilung archives.
- * Pattern: {ov-slug}/abteilung/{abteilung-slug}
+ * Add legacy rewrite rules only for chapter slugs that do not yet have a homepage path rule.
+ *
+ * Actual multi-segment homepage paths (including nested N-layer URLs) are registered
+ * collision-free in inc/ov-subpages.php so ordinary pages like /ueber-uns/team/ are never shadowed.
  */
 function gk_abteilung_ov_rewrite_rules() {
-    add_rewrite_rule(
-        '^([^/]+)/abteilung/([^/]+)/page/([0-9]+)/?$',
-        'index.php?abteilung=$matches[2]&gk_ov_context=$matches[1]&paged=$matches[3]',
-        'top'
-    );
-    add_rewrite_rule(
-        '^([^/]+)/abteilung/([^/]+)/?$',
-        'index.php?abteilung=$matches[2]&gk_ov_context=$matches[1]',
-        'top'
-    );
-    // OV team overview: {ov-slug}/team/.
-    add_rewrite_rule(
-        '^([^/]+)/team/?$',
-        'index.php?gk_ov_team=1&gk_ov_context=$matches[1]',
-        'top'
-    );
+    $ov_terms = gk_get_ov_terms();
+    foreach ( $ov_terms as $term ) {
+        $slug_re = preg_quote( $term->slug, '#' );
+        add_rewrite_rule(
+            '^' . $slug_re . '/abteilung/([^/]+)/page/([0-9]+)/?$',
+            'index.php?abteilung=$matches[1]&gk_ov_context=' . rawurlencode( $term->slug ) . '&paged=$matches[2]',
+            'top'
+        );
+        add_rewrite_rule(
+            '^' . $slug_re . '/abteilung/([^/]+)/?$',
+            'index.php?abteilung=$matches[1]&gk_ov_context=' . rawurlencode( $term->slug ),
+            'top'
+        );
+        add_rewrite_rule(
+            '^' . $slug_re . '/team/?$',
+            'index.php?gk_ov_team=1&gk_ov_context=' . rawurlencode( $term->slug ),
+            'top'
+        );
+    }
 }
-add_action( 'init', 'gk_abteilung_ov_rewrite_rules' );
+add_action( 'init', 'gk_abteilung_ov_rewrite_rules', 21 );
 
 /**
  * Scope abteilung taxonomy archives by zuordnung.
@@ -589,7 +639,10 @@ function gk_abteilung_url( $abteilung, $zuordnung_slug = 'kreisverband' ) {
         return get_term_link( $abteilung );
     }
 
-    return home_url( $zuordnung_slug . '/abteilung/' . $abteilung->slug . '/' );
+    $term = gk_get_ov_term( $zuordnung_slug );
+    $home = $term ? gk_get_ov_public_homepage_id( $term->term_id ) : 0;
+    $base = $home ? get_page_uri( $home ) : $zuordnung_slug;
+    return home_url( user_trailingslashit( $base . '/abteilung/' . $abteilung->slug ) );
 }
 
 
@@ -623,6 +676,9 @@ function gk_ov_navi( $ov_slug ) {
         )
     );
 
+    if ( ! empty( $pages ) ) {
+        update_meta_cache( 'post', $pages );
+    }
     // Pages hidden from the area navigation (and everything below them) stay reachable by URL.
     $pages = array_values(
         array_filter(
@@ -786,14 +842,24 @@ add_filter( 'single_template', 'gk_ov_single_template' );
 
 
 /**
- * Route child pages of OV top-level pages to the OV subpage template.
+ * Route child pages of chapter homepages to the chapter subpage template.
+ *
+ * Supports arbitrary-depth nested chapter homepages: a child chapter's own
+ * `page-OV.php` homepage keeps its homepage template, while regular subpages
+ * walk nearest-first to resolve their owning chapter.
  *
  * @param string $template Template.
  */
 function gk_ov_child_template( $template ) {
     global $post;
-    if ( ! $post || ! $post->post_parent ) {
+    if ( ! $post || ! is_page() || ! $post->post_parent ) {
 		return $template;
+    }
+
+    // Do not override a nested child chapter's own homepage or explicit custom template.
+    $own_template = get_page_template_slug( $post->ID );
+    if ( 'page-OV.php' === $own_template || ( '' !== $own_template && 'page-OVsubpages.php' !== $own_template ) ) {
+        return $template;
     }
 
     $ancestors = get_post_ancestors( $post->ID );
@@ -801,16 +867,15 @@ function gk_ov_child_template( $template ) {
 		return $template;
     }
 
-    $top_parent = get_post( end( $ancestors ) );
-    if ( ! $top_parent ) {
-		return $template;
-    }
-
-    if ( gk_post_is_ov( $top_parent->ID ) ) {
-        $ov_template = locate_template( 'page-OVsubpages.php' );
-        if ( $ov_template ) {
-            add_filter( 'body_class', 'gk_ov_body_class' );
-            return $ov_template;
+    // Walk nearest-first so nested chapters at Depth 2..N resolve their immediate chapter.
+    foreach ( $ancestors as $ancestor_id ) {
+        if ( gk_post_is_ov( $ancestor_id ) ) {
+            $ov_template = locate_template( 'page-OVsubpages.php' );
+            if ( $ov_template ) {
+                add_filter( 'body_class', 'gk_ov_body_class' );
+                return $ov_template;
+            }
+            break;
         }
     }
     return $template;
@@ -854,7 +919,10 @@ add_filter( 'template_include', 'gk_ov_team_template' );
  * @return string URL.
  */
 function gk_ov_team_url( $ov_slug ) {
-    return home_url( $ov_slug . '/team/' );
+    $term = gk_get_ov_term( $ov_slug );
+    $home = $term ? gk_get_ov_public_homepage_id( $term->term_id ) : 0;
+    $base = $home ? get_page_uri( $home ) : $ov_slug;
+    return home_url( user_trailingslashit( $base . '/team' ) );
 }
 
 

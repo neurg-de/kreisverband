@@ -343,12 +343,12 @@ function gk_shortcode_abteilung( $atts ) {
         <?php endif; ?>
 
         <?php if ( $show_filters ) : ?>
-        <div class="gk-abteilung__filters" role="tablist" aria-label="<?php echo esc_attr( 'Filtern: ' . gk_association_label( 'secondary', 'plural' ) ); ?>">
-            <button class="gk-btn--filter gk-btn--sm is-active" role="tab" aria-selected="true" data-filter="all">
+        <div class="gk-abteilung__filters" role="group" aria-label="<?php echo esc_attr( 'Filtern: ' . gk_association_label( 'secondary', 'plural' ) ); ?>">
+            <button type="button" class="gk-btn gk-btn--filter gk-btn--sm is-active" aria-pressed="true" data-filter="all">
                 Alle <span class="gk-abteilung__count"><?php echo esc_html( $total ); ?></span>
             </button>
             <?php foreach ( $ov_tabs as $slug => $name ) : ?>
-            <button class="gk-btn--filter gk-btn--sm" role="tab" aria-selected="false" data-filter="<?php echo esc_attr( $slug ); ?>">
+            <button type="button" class="gk-btn gk-btn--filter gk-btn--sm" aria-pressed="false" data-filter="<?php echo esc_attr( $slug ); ?>">
                 <?php echo esc_html( $name ); ?>
                 <span class="gk-abteilung__count"><?php echo esc_html( $ov_counts[ $slug ] ); ?></span>
             </button>
@@ -360,8 +360,8 @@ function gk_shortcode_abteilung( $atts ) {
         <?php
         foreach ( $persons as $item ) :
             $pid       = $item['post']->ID;
-            $permalink = esc_url( get_permalink( $pid ) );
-            $title     = esc_html( get_the_title( $pid ) );
+            $permalink = get_permalink( $pid );
+            $title     = get_the_title( $pid );
             $position  = ltrim( $item['position'], '0' );
             $function  = $item['function'];
             $hidden    = $item['hidden'];
@@ -377,7 +377,7 @@ function gk_shortcode_abteilung( $atts ) {
                     <?php if ( has_post_thumbnail( $pid ) ) : ?>
                         <?php echo get_the_post_thumbnail( $pid, 'medium', array( 'alt' => $title ) ); ?>
                     <?php else : ?>
-                        <img src="<?php echo esc_url( GK_IMAGE_DIR . 'platzhalter.png' ); ?>" alt="Kein Foto vorhanden" />
+                        <span class="gk-avatar-initials" aria-hidden="true"><?php echo esc_html( function_exists( 'gk_person_initials' ) ? gk_person_initials( $title ) : '' ); ?></span>
                     <?php endif; ?>
                 </div>
                 <?php if ( $position && ! $hidden ) : ?>
@@ -497,11 +497,11 @@ function gk_shortcode_gliederungen( $atts ) {
                 <?php
                 if ( ! empty( $contact['www'] ) ) :
 					?>
-                    <a href="<?php echo esc_url( $contact['www'] ); ?>" title="Website"><i class="fa fa-globe"></i></a><?php endif; ?>
+                    <a href="<?php echo esc_url( $contact['www'] ); ?>" title="Website" aria-label="Website"><?php echo gk_icon( 'globe' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG. ?></a><?php endif; ?>
                 <?php
                 if ( ! empty( $contact['email'] ) ) :
 					?>
-                    <a href="mailto:<?php echo esc_attr( $contact['email'] ); ?>" title="E-Mail"><i class="fa fa-envelope"></i></a><?php endif; ?>
+                    <a href="mailto:<?php echo esc_attr( $contact['email'] ); ?>" title="E-Mail" aria-label="E-Mail"><?php echo gk_icon( 'envelope' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG. ?></a><?php endif; ?>
             </p>
             <?php gk_social_links_bar( gk_build_social_links( $contact ), array( 'class' => 'gk-social-links--inline' ) ); ?>
         </section>
@@ -569,11 +569,11 @@ function gk_shortcode_arbeitsgemeinschaften( $atts ) {
                 <?php
                 if ( ! empty( $contact['www'] ) ) :
 					?>
-                    <a href="<?php echo esc_url( $contact['www'] ); ?>" title="Website"><i class="fa fa-globe"></i></a><?php endif; ?>
+                    <a href="<?php echo esc_url( $contact['www'] ); ?>" title="Website" aria-label="Website"><?php echo gk_icon( 'globe' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG. ?></a><?php endif; ?>
                 <?php
                 if ( ! empty( $contact['email'] ) ) :
 					?>
-                    <a href="mailto:<?php echo esc_attr( $contact['email'] ); ?>" title="E-Mail"><i class="fa fa-envelope"></i></a><?php endif; ?>
+                    <a href="mailto:<?php echo esc_attr( $contact['email'] ); ?>" title="E-Mail" aria-label="E-Mail"><?php echo gk_icon( 'envelope' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG. ?></a><?php endif; ?>
             </p>
             <?php gk_social_links_bar( gk_build_social_links( $contact ), array( 'class' => 'gk-social-links--inline' ) ); ?>
         </section>
@@ -666,17 +666,22 @@ function gk_shortcode_parallax( $atts ) {
     $class3 = '' !== $atts['bgscroll'] ? 'bgscroll' : '';
 
     $style = '';
-    if ( $atts['hintergrundfarbe'] ) {
-		$style .= 'background-color:#' . esc_attr( $atts['hintergrundfarbe'] ) . ';';
+    $bg    = ltrim( trim( (string) $atts['hintergrundfarbe'] ), '#' );
+    if ( '' !== $bg && preg_match( '/^[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/', $bg ) ) {
+		$style .= 'background-color:#' . $bg . ';';
     }
-    if ( $atts['schriftfarbe'] ) {
-		$style .= 'color:#' . esc_attr( $atts['schriftfarbe'] ) . ';';
+    $fg = ltrim( trim( (string) $atts['schriftfarbe'] ), '#' );
+    if ( '' !== $fg && preg_match( '/^[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$/', $fg ) ) {
+		$style .= 'color:#' . $fg . ';';
     }
     if ( $atts['hintergrundbild'] ) {
-		$style .= 'background-image:url(' . esc_url( $atts['hintergrundbild'] ) . ');';
+        $img_url = esc_url_raw( $atts['hintergrundbild'], array( 'http', 'https' ) );
+        if ( $img_url && ! preg_match( '/[)\'"\s\\\\]/', $img_url ) ) {
+		    $style .= "background-image:url('" . $img_url . "');";
+        }
     }
 
-    return '</div></article><article id="' . esc_attr( $atts['id'] ) . '" class="' . esc_attr( trim( "$class1 $class2 $class3" ) ) . '" style="' . $style . '"><div class="inner">';
+    return '</div></article><article id="' . esc_attr( $atts['id'] ) . '" class="' . esc_attr( trim( "$class1 $class2 $class3" ) ) . '" style="' . esc_attr( $style ) . '"><div class="inner">';
 }
 add_shortcode( 'parallax', 'gk_shortcode_parallax' );
 
@@ -687,14 +692,22 @@ add_shortcode( 'parallax', 'gk_shortcode_parallax' );
  * @param array $atts Atts.
  */
 function gk_shortcode_icon( $atts ) {
-    $atts = shortcode_atts(
+    $atts     = shortcode_atts(
         array(
 			'symbol'  => 'fa-rocket',
 			'groesse' => 'fa-4x',
         ),
         $atts
     );
-    return '<p class="icon"><span class="fa ' . esc_attr( $atts['symbol'] ) . ' ' . esc_attr( $atts['groesse'] ) . '"></span></p>';
+    $size_map = array(
+        'fa-lg' => '1.33em',
+        'fa-2x' => '2em',
+        'fa-3x' => '3em',
+        'fa-4x' => '4em',
+        'fa-5x' => '5em',
+    );
+    $size     = $size_map[ trim( (string) $atts['groesse'] ) ] ?? '2em';
+    return '<p class="icon">' . gk_icon_from_fa( $atts['symbol'], array( 'size' => $size ) ) . '</p>';
 }
 add_shortcode( 'icon', 'gk_shortcode_icon' );
 
@@ -741,27 +754,28 @@ add_shortcode( 'box', 'gk_shortcode_box' );
 function gk_shortcode_spendenbalken( $atts ) {
     $atts = shortcode_atts(
         array(
-			'ziel'  => '0',
-			'stand' => '0',
+			'ziel'    => '0',
+			'stand'   => '',
+			'aktuell' => '',
         ),
         $atts
     );
 
     $ziel  = floatval( $atts['ziel'] );
-    $stand = floatval( $atts['stand'] );
+    $stand = '' !== (string) $atts['stand'] ? floatval( $atts['stand'] ) : floatval( $atts['aktuell'] );
     if ( $ziel <= 0 ) {
 		return '';
     }
 
-    $prozent   = $stand / $ziel * 100;
+    $prozent   = max( 0, min( 100, round( ( $stand / $ziel ) * 100, 1 ) ) );
     $ziel_fmt  = number_format( $ziel, 0, ',', '.' );
-    $stand_fmt = number_format( $stand, 0, ',', '.' );
+    $stand_fmt = number_format( max( 0, $stand ), 0, ',', '.' );
     $label     = $stand_fmt . '&euro; von ' . $ziel_fmt . '&euro;';
 
     if ( $prozent < 50 ) {
-        return '<div class="spendenbalken"><div class="fortschritt" style="width:' . esc_attr( $prozent ) . '%"></div>' . $label . '</div>';
+        return '<div class="spendenbalken" role="progressbar" aria-valuenow="' . esc_attr( (string) $prozent ) . '" aria-valuemin="0" aria-valuemax="100" aria-label="' . esc_attr( wp_strip_all_tags( $stand_fmt . ' Euro von ' . $ziel_fmt . ' Euro' ) ) . '"><div class="fortschritt" style="width:' . esc_attr( (string) $prozent ) . '%"></div>' . $label . '</div>';
     }
-    return '<div class="spendenbalken"><div class="fortschritt" style="width:' . esc_attr( $prozent ) . '%">' . $label . '</div></div>';
+    return '<div class="spendenbalken" role="progressbar" aria-valuenow="' . esc_attr( (string) $prozent ) . '" aria-valuemin="0" aria-valuemax="100" aria-label="' . esc_attr( wp_strip_all_tags( $stand_fmt . ' Euro von ' . $ziel_fmt . ' Euro' ) ) . '"><div class="fortschritt" style="width:' . esc_attr( (string) $prozent ) . '%">' . $label . '</div></div>';
 }
 add_shortcode( 'spendenbalken', 'gk_shortcode_spendenbalken' );
 

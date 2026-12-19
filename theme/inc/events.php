@@ -382,11 +382,14 @@ function gk_event_admin_column_content( $column, $post_id ) {
     if ( 'gk_event_date' === $column ) {
         $date = get_post_meta( $post_id, 'gk_event_start_date', true );
         $time = get_post_meta( $post_id, 'gk_event_start_time', true );
-        if ( $date ) {
-            echo esc_html( date_i18n( 'd.m.Y', strtotime( $date ) ) );
+        $ts   = $date ? strtotime( $date ) : false;
+        if ( $ts ) {
+            echo esc_html( date_i18n( 'd.m.Y', $ts ) );
             if ( $time && '1' !== get_post_meta( $post_id, 'gk_event_all_day', true ) ) {
                 echo ', ' . esc_html( $time ) . ' Uhr';
             }
+        } else {
+            echo '<span style="color:#b32d2e;">' . esc_html__( 'Kein Datum', 'neurg-kreisverband' ) . '</span>';
         }
     }
     if ( 'gk_event_loc' === $column ) {
@@ -421,6 +424,106 @@ function gk_event_admin_orderby( $query ) {
     }
 }
 add_action( 'pre_get_posts', 'gk_event_admin_orderby' );
+
+/**
+ * Add a one-click "Duplizieren" row action to events so recurring meetings
+ * (Stammtisch, Vorstandssitzung, etc.) can be copied in seconds.
+ *
+ * @param array   $actions Existing row actions.
+ * @param WP_Post $post    Current post object.
+ * @return array
+ */
+function gk_event_duplicate_row_action( $actions, $post ) {
+    if ( ! $post instanceof WP_Post || 'gk_event' !== $post->post_type ) {
+        return $actions;
+    }
+    if ( ! current_user_can( 'edit_post', $post->ID ) || ( function_exists( 'gk_object_in_scope' ) && ! gk_object_in_scope( $post->ID ) ) ) {
+        return $actions;
+    }
+    $url                           = wp_nonce_url(
+        admin_url( 'admin.php?action=gk_duplicate_event&post=' . (int) $post->ID ),
+        'gk_duplicate_event_' . (int) $post->ID
+    );
+    $actions['gk_duplicate_event'] = '<a href="' . esc_url( $url ) . '">' . esc_html__( 'Duplizieren', 'neurg-kreisverband' ) . '</a>';
+    return $actions;
+}
+add_filter( 'post_row_actions', 'gk_event_duplicate_row_action', 10, 2 );
+
+/**
+ * Create a draft duplicate of an event preserving all event meta, thumbnail, and taxonomy terms.
+ *
+ * @param int $source_id Source event post ID.
+ * @return int|WP_Error New draft post ID or WP_Error.
+ */
+function gk_duplicate_event_post( $source_id ) {
+    $source_id = absint( $source_id );
+    $source    = get_post( $source_id );
+    if ( ! $source instanceof WP_Post || 'gk_event' !== $source->post_type ) {
+        return new WP_Error( 'gk_invalid_event', __( 'Termin nicht gefunden.', 'neurg-kreisverband' ) );
+    }
+    if ( ! current_user_can( 'edit_post', $source_id ) || ( function_exists( 'gk_object_in_scope' ) && ! gk_object_in_scope( $source_id ) ) ) {
+        return new WP_Error( 'gk_forbidden', __( 'Du darfst diesen Termin nicht duplizieren.', 'neurg-kreisverband' ) );
+    }
+
+    $new_id = wp_insert_post(
+        array(
+            'post_type'    => 'gk_event',
+            'post_status'  => 'draft',
+            /* translators: %s: original event title */
+            'post_title'   => sprintf( __( '%s (Kopie)', 'neurg-kreisverband' ), $source->post_title ),
+            'post_content' => $source->post_content,
+            'post_excerpt' => $source->post_excerpt,
+            'post_author'  => get_current_user_id(),
+        ),
+        true
+    );
+    if ( is_wp_error( $new_id ) ) {
+        return $new_id;
+    }
+
+    $meta_keys = array(
+        'gk_event_start_date',
+        'gk_event_start_time',
+        'gk_event_end_date',
+        'gk_event_end_time',
+        'gk_event_all_day',
+        'gk_event_location',
+        'gk_event_address',
+        'gk_event_organizer',
+        'gk_event_url',
+        '_thumbnail_id',
+    );
+    foreach ( $meta_keys as $meta_key ) {
+        $val = get_post_meta( $source_id, $meta_key, true );
+        if ( '' !== $val && false !== $val ) {
+            update_post_meta( $new_id, $meta_key, $val );
+        }
+    }
+
+    foreach ( array( 'gk_zuordnung', 'event_kategorie' ) as $taxonomy ) {
+        $term_ids = wp_get_object_terms( $source_id, $taxonomy, array( 'fields' => 'ids' ) );
+        if ( ! is_wp_error( $term_ids ) && ! empty( $term_ids ) ) {
+            wp_set_object_terms( $new_id, array_map( 'intval', $term_ids ), $taxonomy );
+        }
+    }
+
+    return (int) $new_id;
+}
+
+/**
+ * Admin handler for duplicating an event from the list table.
+ */
+function gk_handle_duplicate_event_action() {
+    $source_id = absint( $_GET['post'] ?? 0 );
+    check_admin_referer( 'gk_duplicate_event_' . $source_id );
+    $new_id = gk_duplicate_event_post( $source_id );
+    if ( is_wp_error( $new_id ) ) {
+        wp_die( esc_html( $new_id->get_error_message() ), '', array( 'response' => 403 ) );
+    }
+    wp_safe_redirect( admin_url( 'post.php?action=edit&post=' . $new_id ) );
+    exit;
+}
+add_action( 'admin_action_gk_duplicate_event', 'gk_handle_duplicate_event_action' );
 
 
 // ── Archive: Show Future Events by Default ──────────────────────────────────
@@ -572,9 +675,10 @@ function gk_shortcode_termine( $atts ) {
         $atts
     );
 
-    $args = array(
+    $limit = max( 1, min( 100, intval( $atts['anzahl'] ) ) );
+    $args  = array(
         'post_type'      => 'gk_event',
-        'posts_per_page' => intval( $atts['anzahl'] ),
+        'posts_per_page' => $limit,
         // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Required taxonomy/date constraints preserve the configured content scope; WordPress caches these queries.
         'meta_key'       => 'gk_event_start_date',
         'orderby'        => 'meta_value',
@@ -676,9 +780,10 @@ function gk_shortcode_naechste_termine( $atts ) {
         $atts
     );
 
-    $args = array(
+    $limit = max( 1, min( 50, intval( $atts['anzahl'] ) ) );
+    $args  = array(
         'post_type'      => 'gk_event',
-        'posts_per_page' => intval( $atts['anzahl'] ),
+        'posts_per_page' => $limit,
         // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Required taxonomy/date constraints preserve the configured content scope; WordPress caches these queries.
         'meta_key'       => 'gk_event_start_date',
         'orderby'        => 'meta_value',
@@ -742,6 +847,28 @@ function gk_ical_rewrite_rules() {
 add_action( 'init', 'gk_ical_rewrite_rules' );
 
 /**
+ * Flush rewrite rules cleanly once when switching to this theme.
+ */
+function gk_flush_rewrite_rules_on_switch() {
+    if ( function_exists( 'gk_register_event_post_type' ) ) {
+        gk_register_event_post_type();
+    }
+    gk_ical_rewrite_rules();
+    flush_rewrite_rules( false );
+}
+add_action( 'after_switch_theme', 'gk_flush_rewrite_rules_on_switch', 30 );
+
+/**
+ * Bump iCal cache version whenever any event changes.
+ */
+function gk_bump_ical_cache_version() {
+    update_option( 'gk_ical_cache_version', (string) microtime( true ), false );
+}
+add_action( 'save_post_gk_event', 'gk_bump_ical_cache_version' );
+add_action( 'trashed_post', 'gk_bump_ical_cache_version' );
+add_action( 'deleted_post', 'gk_bump_ical_cache_version' );
+
+/**
  * Ical query vars.
  *
  * @param array $vars Vars.
@@ -768,10 +895,24 @@ function gk_ical_template_redirect() {
         exit;
     }
 
-    // Full calendar feed.
+    // Full calendar feed (cached per scope & event version).
     if ( get_query_var( 'gk_ical' ) ) {
-        $events = gk_get_ical_events( gk_event_scope() );
-        gk_output_ical( $events );
+        $scope      = gk_event_scope();
+        $cache_ver  = (string) get_option( 'gk_ical_cache_version', '1' );
+        $cache_key  = 'gk_ical_' . md5( $scope . '|' . $cache_ver );
+        $cached_ics = get_transient( $cache_key );
+        if ( is_string( $cached_ics ) && '' !== $cached_ics ) {
+            header( 'Content-Type: text/calendar; charset=utf-8' );
+            header( 'Content-Disposition: attachment; filename="termine.ics"' );
+            echo $cached_ics; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped iCalendar RFC 5545 payload produced by gk_build_ical().
+            exit;
+        }
+        $events = gk_get_ical_events( $scope );
+        $ics    = gk_build_ical( $events );
+        set_transient( $cache_key, $ics, 15 * MINUTE_IN_SECONDS );
+        header( 'Content-Type: text/calendar; charset=utf-8' );
+        header( 'Content-Disposition: attachment; filename="termine.ics"' );
+        echo $ics; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped iCalendar RFC 5545 payload produced by gk_build_ical().
         exit;
     }
 }

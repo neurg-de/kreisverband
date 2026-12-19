@@ -76,7 +76,7 @@ if ( 'personenliste' === $variant ) :
     <?php if ( has_post_thumbnail( $gk_post_id ) ) : ?>
         <a class="postimglist" href="<?php echo esc_url( $permalink ); ?>"><?php echo get_the_post_thumbnail( $gk_post_id, '350uncropped', array( 'alt' => $gk_title ) ); ?></a>
     <?php else : ?>
-        <a class="postimglist" href="<?php echo esc_url( $permalink ); ?>"><img src="<?php echo esc_url( GK_IMAGE_DIR . 'nopic.jpg' ); ?>" alt="Kein Foto vorhanden" /></a>
+        <a class="postimglist" href="<?php echo esc_url( $permalink ); ?>" aria-hidden="true" tabindex="-1"><span class="gk-avatar-initials"><?php echo esc_html( function_exists( 'gk_person_initials' ) ? gk_person_initials( $gk_title ) : '' ); ?></span></a>
     <?php endif; ?>
 
     <h4><a href="<?php echo esc_url( $permalink ); ?>">
@@ -155,11 +155,11 @@ else :
             <?php
             if ( $meta['email'] ) :
 				?>
-                <p><i class="fas fa-envelope"></i> <a href="mailto:<?php echo esc_attr( $meta['email'] ); ?>"><?php echo esc_html( $meta['email'] ); ?></a></p><?php endif; ?>
+                <p><?php echo gk_icon( 'envelope' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?> <a href="mailto:<?php echo esc_attr( $meta['email'] ); ?>"><?php echo esc_html( $meta['email'] ); ?></a></p><?php endif; ?>
             <?php
             if ( $meta['telefon'] ) :
 				?>
-                <p><i class="fa fa-phone"></i> <?php echo esc_html( $meta['telefon'] ); ?></p><?php endif; ?>
+                <p><?php echo gk_icon( 'phone' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?> <?php echo esc_html( $meta['telefon'] ); ?></p><?php endif; ?>
         <?php endif; ?>
 
         <?php // Social links — shared by vorstand, mandat, glv, landesliste. ?>

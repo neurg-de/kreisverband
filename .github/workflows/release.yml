@@ -9,7 +9,59 @@ permissions:
   contents: write
 
 jobs:
+  verify:
+    name: Verify Lint, PHPUnit & JS Tests
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mariadb:11
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wordpress_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli
+          tools: composer
+          coverage: none
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Composer & Node dependencies
+        run: |
+          composer install --no-interaction --prefer-dist
+          npm install
+
+      - name: Install WordPress test suite
+        run: bin/install-wp-tests.sh wordpress_test root root 127.0.0.1 6.9.4
+        env:
+          WP_TESTS_DIR: /tmp/wordpress-tests-lib
+          WP_CORE_DIR: /tmp/wordpress
+
+      - name: Run PHPCS, PHPUnit & JS checks
+        run: |
+          make phpcs
+          composer exec phpunit
+          make js-check
+        env:
+          WP_TESTS_DIR: /tmp/wordpress-tests-lib
+
   release:
+    needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,16 +96,21 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build theme zip
-        run: bin/build-zip.sh
+      - name: Build theme zip and WordPress.org split packages
+        run: |
+          bin/build-zip.sh
+          cp neurg-kreisverband-*.zip neurg-kreisverband.zip
+          bin/build-wporg.sh
 
       - name: Compute release checksum
-        run: sha256sum neurg-kreisverband-*.zip > SHA256SUMS
+        run: sha256sum neurg-kreisverband-*.zip neurg-kreisverband.zip dist/wporg/*.zip > SHA256SUMS
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             neurg-kreisverband-*.zip
+            neurg-kreisverband.zip
+            dist/wporg/*.zip
             SHA256SUMS
           generate_release_notes: true

@@ -47,7 +47,7 @@ $events = new WP_Query( $args );
         <h1 class="gk-hero__title">Termine</h1>
         <div class="gk-hero__actions">
             <a href="<?php echo esc_url( gk_event_ical_url( $current_zuordnung ) ); ?>" class="gk-btn gk-btn--primary gk-btn--sm">
-                <span class="fa fa-calendar" aria-hidden="true"></span> iCal-Feed abonnieren
+                <?php echo gk_icon( 'calendar' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?> iCal-Feed abonnieren
             </a>
         </div>
     </div>

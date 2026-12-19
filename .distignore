@@ -23,3 +23,5 @@ tests
 bin
 .phpunit.result.cache
 .phpunit.cache
+scss
+*.map

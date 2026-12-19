@@ -128,32 +128,53 @@ echo ""
 echo "  $RELEASE_TYPE release: $OLD_VERSION → $NEW_VERSION (tag: $TAG_NAME)"
 echo ""
 
-# ── Run tests ─────────────────────────────────────────────────────────────
+# ── Run tests & lint ──────────────────────────────────────────────────────
 
-echo "  Running tests..."
+echo "  Running tests, PHPCS and JS checks..."
 if ! composer exec phpunit 2>&1; then
     echo "" >&2
-    echo "ERROR: Tests failed — aborting release." >&2
+    echo "ERROR: PHPUnit tests failed — aborting release." >&2
     exit 1
 fi
-echo "  ✓ All tests passed"
+if ! make phpcs 2>&1; then
+    echo "" >&2
+    echo "ERROR: PHPCS lint failed — aborting release." >&2
+    exit 1
+fi
+if ! make js-check 2>&1; then
+    echo "" >&2
+    echo "ERROR: JS checks failed — aborting release." >&2
+    exit 1
+fi
+echo "  ✓ All tests & lint checks passed"
 echo ""
+
+# Portable in-place sed helper (works on macOS BSD sed and GNU sed)
+sed_inplace() {
+    local expr="$1"
+    local file="$2"
+    if [[ "$(uname -s)" == "Darwin" ]]; then
+        sed -i '' "$expr" "$file"
+    else
+        sed -i "$expr" "$file"
+    fi
+}
 
 # ── Bump version in all files ──────────────────────────────────────────────
 
 echo "  Bumping version in source files..."
 
 # 1. theme/style.css — "Version: X.Y.Z"
-sed -i '' "s/^Version: *${OLD_VERSION}/Version: ${NEW_VERSION}/" theme/style.css
+sed_inplace "s/^Version: *${OLD_VERSION}/Version: ${NEW_VERSION}/" theme/style.css
 
 # 2. theme/functions.php — "define( 'GK_VERSION', 'X.Y.Z' );"
-sed -i '' "s/GK_VERSION', *'${OLD_VERSION}'/GK_VERSION', '${NEW_VERSION}'/" theme/functions.php
+sed_inplace "s/GK_VERSION', *'${OLD_VERSION}'/GK_VERSION', '${NEW_VERSION}'/" theme/functions.php
 
 # 3. package.json — "version": "X.Y.Z"
-sed -i '' "s/\"version\": *\"${OLD_VERSION}\"/\"version\": \"${NEW_VERSION}\"/" package.json
+sed_inplace "s/\"version\": *\"${OLD_VERSION}\"/\"version\": \"${NEW_VERSION}\"/" package.json
 
 # 4. theme/readme.txt — "Stable tag: X.Y.Z"
-sed -i '' "s/Stable tag: *${OLD_VERSION}/Stable tag: ${NEW_VERSION}/" theme/readme.txt
+sed_inplace "s/Stable tag: *${OLD_VERSION}/Stable tag: ${NEW_VERSION}/" theme/readme.txt
 
 # ── Verify all files were updated ──────────────────────────────────────────
 
@@ -188,10 +209,10 @@ echo "  Building zip to verify release..."
 bin/build-zip.sh
 echo ""
 
-# ── Commit version bump ────────────────────────────────────────────────────
+# ── Commit version bump & compiled CSS ─────────────────────────────────────
 
 echo "  Committing version bump..."
-git add theme/style.css theme/functions.php package.json theme/readme.txt
+git add theme/style.css theme/functions.php package.json theme/readme.txt theme/lib/css/
 git commit -m "Bump version to ${NEW_VERSION}"
 
 # ── Push current branch ────────────────────────────────────────────────────

@@ -39,11 +39,23 @@ while ( have_posts() ) :
             $gcal_end   = $end_date ? str_replace( '-', '', gmdate( 'Y-m-d', strtotime( $end_date . ' +1 day' ) ) ) : str_replace( '-', '', gmdate( 'Y-m-d', strtotime( $start_date . ' +1 day' ) ) );
             $gcal_base .= '&dates=' . $gcal_start . '/' . $gcal_end;
         } else {
-            $gcal_start    = str_replace( '-', '', $start_date ) . 'T' . str_replace( ':', '', ( $start_time ? $start_time : '0000' ) ) . '00';
-            $gcal_end_date = ( $end_date ? $end_date : $start_date );
-            $gcal_end_time = $end_time ? $end_time : ( $start_time ? $start_time : '0000' );
-            $gcal_end      = str_replace( '-', '', $gcal_end_date ) . 'T' . str_replace( ':', '', $gcal_end_time ) . '00';
-            $gcal_base    .= '&dates=' . $gcal_start . '/' . $gcal_end;
+            $start_hm      = $start_time ? $start_time : '09:00';
+            $gcal_start    = str_replace( '-', '', $start_date ) . 'T' . str_replace( ':', '', $start_hm ) . '00';
+            $gcal_end_date = $end_date ? $end_date : $start_date;
+            if ( $end_time ) {
+                $gcal_end_time = $end_time;
+            } else {
+                // Default to 1-hour duration so calendar entries aren't zero-length.
+                $end_ts = strtotime( $gcal_end_date . ' ' . $start_hm . ' +1 hour' );
+                if ( $end_ts ) {
+                    $gcal_end_date = gmdate( 'Y-m-d', $end_ts );
+                    $gcal_end_time = gmdate( 'H:i', $end_ts );
+                } else {
+                    $gcal_end_time = $start_hm;
+                }
+            }
+            $gcal_end   = str_replace( '-', '', $gcal_end_date ) . 'T' . str_replace( ':', '', $gcal_end_time ) . '00';
+            $gcal_base .= '&dates=' . $gcal_start . '/' . $gcal_end;
         }
 
         $loc_parts = array_filter( array( $location, $address ) );
@@ -72,7 +84,7 @@ while ( have_posts() ) :
 <div class="gk-event-single__back">
     <div class="inner">
         <a href="<?php echo esc_url( $termine_url ); ?>" class="gk-event-single__back-link">
-            <span class="fa fa-arrow-left" aria-hidden="true"></span> Alle Termine
+            <?php echo gk_icon( 'arrow-left' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?> Alle Termine
         </a>
     </div>
 </div>
@@ -128,7 +140,7 @@ while ( have_posts() ) :
                 <!-- When -->
                 <div class="gk-event-single__detail-card">
                     <div class="gk-event-single__detail-icon" aria-hidden="true">
-                        <span class="fa fa-clock"></span>
+                        <?php echo gk_icon( 'clock' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?>
                     </div>
                     <div class="gk-event-single__detail-body">
                         <h3 class="gk-event-single__detail-label">Wann</h3>
@@ -142,7 +154,7 @@ while ( have_posts() ) :
                 <?php if ( $location || $address ) : ?>
                 <div class="gk-event-single__detail-card">
                     <div class="gk-event-single__detail-icon" aria-hidden="true">
-                        <span class="fa fa-map-marker-alt"></span>
+                        <?php echo gk_icon( 'location' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?>
                     </div>
                     <div class="gk-event-single__detail-body">
                         <h3 class="gk-event-single__detail-label">Wo</h3>
@@ -156,8 +168,8 @@ while ( have_posts() ) :
                             <?php endif; ?>
                         </p>
                         <?php if ( $address ) : ?>
-                            <a href="https://maps.google.com/?q=<?php echo rawurlencode( $address ); ?>" target="_blank" rel="noopener noreferrer" class="gk-event-single__map-link" aria-label="Route planen (öffnet in neuem Tab)">
-                                <span class="fa fa-external-link-alt" aria-hidden="true"></span> Route planen
+                            <a href="https://www.openstreetmap.org/search?query=<?php echo rawurlencode( $address ); ?>" target="_blank" rel="noopener noreferrer" class="gk-event-single__map-link" aria-label="Ort auf OpenStreetMap ansehen (öffnet in neuem Tab)">
+                                <?php echo gk_icon( 'external-link' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?> Auf Karte zeigen
                             </a>
                         <?php endif; ?>
                     </div>
@@ -168,7 +180,7 @@ while ( have_posts() ) :
                 <?php if ( $organizer ) : ?>
                 <div class="gk-event-single__detail-card">
                     <div class="gk-event-single__detail-icon" aria-hidden="true">
-                        <span class="fa fa-users"></span>
+                        <?php echo gk_icon( 'users' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?>
                     </div>
                     <div class="gk-event-single__detail-body">
                         <h3 class="gk-event-single__detail-label">Veranstalter</h3>
@@ -182,16 +194,16 @@ while ( have_posts() ) :
             <!-- Actions: Calendar buttons -->
             <div class="gk-event-single__actions">
                 <a href="<?php echo esc_url( add_query_arg( 'ical', '1', get_permalink() ) ); ?>" download="event.ics" class="gk-btn gk-btn--primary gk-btn--sm">
-                    <span class="fa fa-download" aria-hidden="true"></span> In Kalender speichern
+                    <?php echo gk_icon( 'download' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?> In Kalender speichern
                 </a>
                 <?php if ( $gcal_url ) : ?>
                     <a href="<?php echo esc_url( $gcal_url ); ?>" target="_blank" rel="noopener noreferrer" class="gk-btn gk-btn--filter gk-btn--sm">
-                        <span class="fa fa-calendar-plus" aria-hidden="true"></span> Google Kalender
+                        <?php echo gk_icon( 'calendar-plus' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?> Google Kalender
                     </a>
                 <?php endif; ?>
                 <?php if ( $event_url ) : ?>
                     <a href="<?php echo esc_url( $event_url ); ?>" target="_blank" rel="noopener noreferrer" class="gk-btn gk-btn--filter gk-btn--sm">
-                        <span class="fa fa-external-link-alt" aria-hidden="true"></span> Weitere Infos
+                        <?php echo gk_icon( 'external-link' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?> Weitere Infos
                     </a>
                 <?php endif; ?>
             </div>
@@ -205,6 +217,14 @@ while ( have_posts() ) :
             <div class="gk-event-single__body">
                 <?php the_content(); ?>
             </div>
+        </div>
+    </div>
+    <?php endif; ?>
+
+    <?php if ( function_exists( 'gk_social_share' ) ) : ?>
+    <div class="gk-event-single__share">
+        <div class="inner">
+            <?php gk_social_share(); ?>
         </div>
     </div>
     <?php endif; ?>

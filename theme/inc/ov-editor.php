@@ -29,14 +29,14 @@ function gk_ov_editor_cap( $caps, $cap, $user_id, $args ) {
             return array( 'manage_options' );
         }
         $roles = (array) $user->roles;
-        return array_intersect( array( 'gk_ovadmin', 'gk_ovautor' ), $roles ) && gk_user_scope( $user ) === $term_id ? array( 'read' ) : array( 'do_not_allow' );
+        return array_intersect( array( 'gk_ovadmin', 'gk_ovautor' ), $roles ) && gk_user_can_manage_term( $term_id, $user ) ? array( 'read' ) : array( 'do_not_allow' );
     }
     if ( in_array( $cap, array( 'edit_term', 'delete_term', 'assign_term' ), true ) && $user && gk_is_restricted_editor( $user ) ) {
         $term = get_term( absint( $args[0] ?? 0 ) );
         if ( $term instanceof WP_Term && 'category' === $term->taxonomy ) {
             $owner = (int) get_term_meta( $term->term_id, '_gk_category_owner', true );
             if ( 'assign_term' === $cap ) {
-                if ( $owner && null !== gk_user_scope( $user ) && gk_user_scope( $user ) !== $owner ) {
+                if ( $owner && ! gk_user_can_manage_term( $owner, $user ) ) {
                     return array( 'do_not_allow' );
                 }
                 return $caps;
@@ -133,17 +133,17 @@ add_filter( 'pre_insert_term', 'gk_ov_guard_category_insert', 10, 2 );
  * @param int[]  $old_tt_ids Previous term-taxonomy IDs.
  */
 function gk_ov_guard_category_assignment( $object_id, $terms, $tt_ids, $taxonomy, $append, $old_tt_ids ) {
-    if ( 'category' !== $taxonomy || ! gk_is_restricted_editor() || null === gk_user_scope() ) {
+    $allowed = function_exists( 'gk_user_allowed_term_ids' ) ? gk_user_allowed_term_ids() : null;
+    if ( 'category' !== $taxonomy || ! gk_is_restricted_editor() || null === $allowed ) {
         return;
     }
-    $scope = gk_user_scope();
     foreach ( $tt_ids as $tt_id ) {
         $term = get_term_by( 'term_taxonomy_id', $tt_id, 'category' );
         if ( ! $term ) {
             continue;
         }
         $owner = (int) get_term_meta( $term->term_id, '_gk_category_owner', true );
-        if ( $owner && $owner !== $scope && ! in_array( (int) $tt_id, array_map( 'intval', $old_tt_ids ), true ) ) {
+        if ( $owner && ! in_array( $owner, $allowed, true ) && ! in_array( (int) $tt_id, array_map( 'intval', $old_tt_ids ), true ) ) {
             wp_remove_object_terms( $object_id, $term->term_id, 'category' );
         }
     }
@@ -158,7 +158,11 @@ add_action( 'set_object_terms', 'gk_ov_guard_category_assignment', 10, 6 );
  * @return array
  */
 function gk_ov_category_choices( $args, $taxonomies ) {
-    if ( ! in_array( 'category', $taxonomies, true ) || ! gk_is_restricted_editor() || null === gk_user_scope() || ( ! is_admin() && ! ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) ) {
+    if ( ! in_array( 'category', (array) $taxonomies, true ) || ! gk_is_restricted_editor() || ( ! is_admin() && ! ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) ) {
+        return $args;
+    }
+    $allowed = function_exists( 'gk_user_allowed_term_ids' ) ? gk_user_allowed_term_ids() : null;
+    if ( null === $allowed ) {
         return $args;
     }
     $boundary = array(
@@ -169,8 +173,8 @@ function gk_ov_category_choices( $args, $taxonomies ) {
 		),
 		array(
 			'key'     => '_gk_category_owner',
-			'value'   => gk_user_scope(),
-			'compare' => '=',
+			'value'   => ! empty( $allowed ) ? $allowed : array( -1 ),
+			'compare' => 'IN',
 		),
 	);
     // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Ownership boundary is required for category selection.
@@ -192,8 +196,11 @@ add_filter( 'get_terms_args', 'gk_ov_category_choices', 20, 2 );
  * @return mixed
  */
 function gk_ov_category_owner_guard( $check, $object_id, $meta_key ) {
-    if ( '_gk_category_owner' === $meta_key && gk_is_restricted_editor() && ! ( ! get_term_meta( $object_id, $meta_key, true ) && (int) ( $GLOBALS['gk_ov_category_write'] ?? 0 ) === gk_user_scope() ) ) {
-        return false;
+    if ( '_gk_category_owner' === $meta_key && gk_is_restricted_editor() ) {
+        $writing = (int) ( $GLOBALS['gk_ov_category_write'] ?? 0 );
+        if ( ! ( ! get_term_meta( $object_id, $meta_key, true ) && $writing && gk_user_can_manage_term( $writing ) ) ) {
+            return false;
+        }
     }
     return $check;
 }
@@ -291,24 +298,25 @@ function gk_ov_save_home( $term_id, $input ) {
     if ( ! gk_can_edit_ov_home( $term_id ) ) {
         return new WP_Error( 'gk_forbidden', __( 'Kein Zugriff auf diese Bereichsstartseite.', 'neurg-kreisverband' ) );
     }
-    $keys   = array_keys( gk_ov_section_labels() );
+    $keys   = array_keys( gk_ov_section_labels_for_term( $term_id ) );
     $order  = gk_ov_valid_order( $input['section_order'] ?? array(), $keys );
     $shown  = array_intersect( is_array( $input['visible'] ?? null ) ? $input['visible'] : array(), $keys );
     $groups = array_keys( gk_ov_team_groups( $term_id ) );
     $config = array(
-        'show_text'       => empty( $input['show_text'] ) ? '0' : '1',
-        'show_label'      => empty( $input['show_label'] ) ? '0' : '1',
-        'title'           => is_string( $input['title'] ?? null ) ? sanitize_text_field( $input['title'] ) : '',
-        'news_count'      => max( 3, min( 20, is_scalar( $input['news_count'] ?? null ) ? (int) $input['news_count'] : 6 ) ),
-        'archive'         => empty( $input['archive'] ) ? '0' : '1',
-        'excluded'        => gk_ov_owned_category_ids( $term_id, $input['excluded'] ?? array() ),
-        'team_order'      => gk_ov_valid_order( $input['team_order'] ?? array(), $groups ),
-        'menu_termine'    => empty( $input['menu_termine'] ) ? '0' : '1',
-        'menu_mitmachen'  => empty( $input['menu_mitmachen'] ) ? '0' : '1',
-        'menu_first'      => empty( $input['menu_first'] ) ? '0' : '1',
-        'label_termine'   => is_string( $input['label_termine'] ?? null ) ? sanitize_text_field( $input['label_termine'] ) : '',
-        'label_mitmachen' => is_string( $input['label_mitmachen'] ?? null ) ? sanitize_text_field( $input['label_mitmachen'] ) : '',
-        'mitmachen_text'  => is_string( $input['mitmachen_text'] ?? null ) ? sanitize_textarea_field( $input['mitmachen_text'] ) : '',
+        'show_text'        => empty( $input['show_text'] ) ? '0' : '1',
+        'show_label'       => empty( $input['show_label'] ) ? '0' : '1',
+        'title'            => is_string( $input['title'] ?? null ) ? sanitize_text_field( $input['title'] ) : '',
+        'news_count'       => max( 3, min( 20, is_scalar( $input['news_count'] ?? null ) ? (int) $input['news_count'] : 6 ) ),
+        'archive'          => empty( $input['archive'] ) ? '0' : '1',
+        'excluded'         => gk_ov_owned_category_ids( $term_id, $input['excluded'] ?? array() ),
+        'team_order'       => gk_ov_valid_order( $input['team_order'] ?? array(), $groups ),
+        'menu_termine'     => empty( $input['menu_termine'] ) ? '0' : '1',
+        'menu_mitmachen'   => empty( $input['menu_mitmachen'] ) ? '0' : '1',
+        'menu_first'       => empty( $input['menu_first'] ) ? '0' : '1',
+        'label_termine'    => is_string( $input['label_termine'] ?? null ) ? sanitize_text_field( $input['label_termine'] ) : '',
+        'label_mitmachen'  => is_string( $input['label_mitmachen'] ?? null ) ? sanitize_text_field( $input['label_mitmachen'] ) : '',
+        'mitmachen_text'   => is_string( $input['mitmachen_text'] ?? null ) ? sanitize_textarea_field( $input['mitmachen_text'] ) : '',
+        'include_children' => empty( $input['include_children'] ) ? '0' : '1',
     );
     update_term_meta( $term_id, '_gk_home_editor', $config );
     update_term_meta(
@@ -350,9 +358,13 @@ function gk_ov_editor_preflight() {
  * @return int
  */
 function gk_ov_editor_term_id() {
+    // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only scope selection; writes require the scoped nonce below.
+    $requested = isset( $_GET['ov'] ) ? absint( $_GET['ov'] ) : 0;
     if ( current_user_can( 'manage_options' ) ) {
-        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only scope selection; writes require the scoped nonce below.
-        return isset( $_GET['ov'] ) ? absint( $_GET['ov'] ) : 0;
+        return $requested;
+    }
+    if ( $requested && gk_user_can_manage_term( $requested ) ) {
+        return $requested;
     }
     return (int) gk_user_scope();
 }
@@ -384,10 +396,20 @@ function gk_ov_order_controls( $name, $labels, $visible = null ) {
 function gk_ov_editor_page() {
     $term_id = gk_ov_editor_term_id();
     if ( ! $term_id && current_user_can( 'manage_options' ) ) {
-		echo '<div class="wrap"><h1>' . esc_html( gk_association_label( 'secondary', 'abbreviation' ) . '-Startseite gestalten' ) . '</h1>';
-        echo '<ul>';
-        foreach ( gk_get_ov_terms() as $term ) {
-            echo '<li><a href="' . esc_url( admin_url( 'admin.php?page=gk-ov-home&ov=' . $term->term_id ) ) . '">' . esc_html( $term->name ) . '</a></li>';
+		echo '<div class="wrap"><h1>' . esc_html__( 'Bereichs-Startseite gestalten', 'neurg-kreisverband' ) . '</h1>';
+        echo '<p>' . esc_html__( 'Wähle eine Gliederung aus, deren Startseite du anpassen möchtest:', 'neurg-kreisverband' ) . '</p><ul class="ul-disc">';
+        $nodes = function_exists( 'gk_get_flat_node_tree' )
+            ? gk_get_flat_node_tree(
+                0,
+                array(
+                    'include_root'       => false,
+                    'include_event_only' => false,
+                )
+            )
+            : array();
+        foreach ( $nodes as $node ) {
+            $t = $node['term'];
+            echo '<li><a href="' . esc_url( admin_url( 'admin.php?page=gk-ov-home&ov=' . $t->term_id ) ) . '">' . esc_html( $node['indent'] . $t->name ) . '</a> <span style="color:#646970;">(' . esc_html( $node['level']['singular'] ?? '' ) . ')</span></li>';
         }
         echo '</ul></div>';
         return;
@@ -417,8 +439,11 @@ function gk_ov_editor_page() {
             echo '<div class="notice ' . ( is_wp_error( $result ) ? 'notice-error' : 'notice-success' ) . '" role="status"><p>' . esc_html( is_wp_error( $result ) ? $result->get_error_message() : __( 'Gespeichert. Bitte die öffentliche Seite prüfen.', 'neurg-kreisverband' ) ) . '</p></div>';
         }
     }
-    echo '<div class="wrap"><h1>' . esc_html( gk_association_label( 'secondary', 'abbreviation' ) . '-Startseite gestalten' ) . '</h1>';
-    $term     = get_term( $term_id, 'gk_zuordnung' );
+    $term = get_term( $term_id, 'gk_zuordnung' );
+    echo '<div class="wrap"><h1>' . esc_html( $term->name . ' — Startseite gestalten' ) . '</h1>';
+    if ( function_exists( 'gk_render_chapter_workspace_tabs' ) ) {
+        gk_render_chapter_workspace_tabs( $term_id, 'home' );
+    }
     $config   = gk_ov_home_config( $term_id );
     $sections = gk_ov_home_sections( $term_id );
     $cats     = get_terms(
@@ -438,7 +463,7 @@ function gk_ov_editor_page() {
         <?php wp_nonce_field( 'gk_ov_home_' . $term_id ); ?>
         <input type="hidden" name="gk_action" value="home">
         <h2><?php esc_html_e( 'Sektionen', 'neurg-kreisverband' ); ?></h2>
-        <?php gk_ov_order_controls( 'section_order', array_replace( array_flip( array_keys( $sections ) ), gk_ov_section_labels() ), $sections ); ?>
+        <?php gk_ov_order_controls( 'section_order', array_replace( array_flip( array_keys( $sections ) ), gk_ov_section_labels_for_term( $term_id ) ), $sections ); ?>
         <p><?php esc_html_e( 'Seiteninhalt ist der zusätzliche Text mit Blöcken/Shortcodes aus dem Seiteneditor. Leere Team- oder Terminbereiche erscheinen erst mit passenden veröffentlichten Inhalten.', 'neurg-kreisverband' ); ?></p>
         <h2><?php esc_html_e( 'Titelbild', 'neurg-kreisverband' ); ?></h2>
         <p><label><input type="checkbox" name="show_text" value="1" <?php checked( $config['show_text'] ); ?>> <?php esc_html_e( 'Begrüßung/Titeltext anzeigen', 'neurg-kreisverband' ); ?></label></p>
@@ -465,13 +490,16 @@ function gk_ov_editor_page() {
         <p class="description"><?php echo esc_html( sprintf( /* translators: 1: available posts, 2: configured count */ __( 'Hinweis: Für Aktuelles sind derzeit nur %1$d von %2$d Beiträgen vorhanden. Die Startseite zeigt alle vorhandenen an.', 'neurg-kreisverband' ), $available, $config['news_count'] ) ); ?></p>
         <?php endif; ?>
         <p><label><input type="checkbox" name="archive" value="1" <?php checked( $config['archive'] || ! metadata_exists( 'term', $term_id, '_gk_home_editor' ) ); ?>> <?php esc_html_e( 'Link „Alle Beiträge“ anzeigen', 'neurg-kreisverband' ); ?></label></p>
+        <?php if ( function_exists( 'gk_node_has_children' ) && gk_node_has_children( $term_id ) ) : ?>
+        <p><label><input type="checkbox" name="include_children" value="1" <?php checked( ! empty( $config['include_children'] ) ); ?>> <?php esc_html_e( 'Beiträge und Termine aus Untergliederungen automatisch mitanzeigen', 'neurg-kreisverband' ); ?></label></p>
+        <?php endif; ?>
         <fieldset><legend><?php esc_html_e( 'Diese Rubriken aus Aktuelles ausblenden (im Archiv bleiben sie sichtbar)', 'neurg-kreisverband' ); ?></legend>
         <?php foreach ( $cats as $cat ) : ?>
         <p><label><input type="checkbox" name="excluded[]" value="<?php echo esc_attr( $cat->term_id ); ?>" <?php checked( in_array( (int) $cat->term_id, $config['excluded'], true ) ); ?>> <?php echo esc_html( $cat->name ); ?></label></p>
         <?php endforeach; ?>
         </fieldset>
         <h2><?php esc_html_e( 'Eigene Seiten im Bereichsmenü', 'neurg-kreisverband' ); ?></h2>
-        <p><?php esc_html_e( 'Erzeugt eigene Seiten im Bereich, ohne dass Seiten angelegt werden müssen. Die Einträge erscheinen am Ende des Bereichsmenüs. Gleichnamige Einträge des Hauptmenüs blendet das Theme hier aus, wenn die Administration sie mit der CSS-Klasse gk-kv-termine bzw. gk-kv-mitmachen markiert hat.', 'neurg-kreisverband' ); ?></p>
+        <p><?php esc_html_e( 'Erzeugt eigene Seiten für Termine und Mitmachen direkt in diesem Bereich – ganz ohne manuelles Anlegen von Seiten. Die Einträge erscheinen automatisch im Bereichsmenü.', 'neurg-kreisverband' ); ?></p>
         <?php $home_url = get_permalink( gk_get_ov_public_homepage_id( $term_id ) ); ?>
         <p><label><input type="checkbox" name="menu_termine" value="1" <?php checked( $config['menu_termine'] ); ?>> <?php esc_html_e( 'Seite „Termine“ anzeigen (nur Termine dieses Bereichs)', 'neurg-kreisverband' ); ?></label>
         <?php
@@ -532,8 +560,8 @@ function gk_ov_editor_page() {
     </form>
     <?php endif; ?>
     <h2><?php esc_html_e( 'Darstellung zurücksetzen', 'neurg-kreisverband' ); ?></h2>
-    <p><?php esc_html_e( 'Setzt nur die neuen Startseitenoptionen auf das bisherige Verhalten zurück. Rubriken, Beiträge, Bilder und Menüs bleiben erhalten.', 'neurg-kreisverband' ); ?></p>
-    <form method="post"><?php wp_nonce_field( 'gk_ov_home_' . $term_id ); ?><input type="hidden" name="gk_action" value="reset"><?php submit_button( __( 'Bisherige Darstellung wiederherstellen', 'neurg-kreisverband' ), 'secondary' ); ?></form>
+    <p><?php esc_html_e( 'Setzt nur die Startseitenoptionen (Reihenfolge, Sichtbarkeit und Menühäkchen) auf die Standardwerte zurück. Rubriken, Beiträge, Bilder und Menüs bleiben vollständig erhalten.', 'neurg-kreisverband' ); ?></p>
+    <form method="post" onsubmit="return window.confirm('<?php echo esc_js( __( 'Möchtest du die Startseiten-Darstellung wirklich auf die Standardwerte zurücksetzen?', 'neurg-kreisverband' ) ); ?>');"><?php wp_nonce_field( 'gk_ov_home_' . $term_id ); ?><input type="hidden" name="gk_action" value="reset"><?php submit_button( __( 'Bisherige Darstellung wiederherstellen', 'neurg-kreisverband' ), 'secondary' ); ?></form>
     <p class="screen-reader-text" id="gk-ov-order-status" aria-live="polite"></p>
     </div>
     <?php

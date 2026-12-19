@@ -37,23 +37,23 @@ $details   = get_post_meta( get_the_ID(), 'kr8mb_pers_pos_details', true );
             <?php
             if ( $www ) :
 				?>
-                <a href="<?php echo esc_url( $www ); ?>" title="Website" class="www" target="_blank"><i class="fa fa-home"></i></a><?php endif; ?>
+                <a href="<?php echo esc_url( $www ); ?>" title="Website" class="www" target="_blank" rel="noopener noreferrer"><?php echo gk_icon( 'home' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?></a><?php endif; ?>
             <?php
             if ( $facebook ) :
 				?>
-                <a href="<?php echo esc_url( $facebook ); ?>" title="Facebook" class="facebook" target="_blank"><i class="fab fa-facebook"></i></a><?php endif; ?>
+                <a href="<?php echo esc_url( $facebook ); ?>" title="Facebook" class="facebook" target="_blank" rel="noopener noreferrer"><?php echo gk_icon( 'facebook' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?></a><?php endif; ?>
             <?php
             if ( $insta ) :
 				?>
-                <a href="https://www.instagram.com/<?php echo esc_attr( $insta ); ?>" title="Instagram" class="instagram" target="_blank"><i class="fab fa-instagram"></i></a><?php endif; ?>
+                <a href="https://www.instagram.com/<?php echo esc_attr( $insta ); ?>" title="Instagram" class="instagram" target="_blank" rel="noopener noreferrer"><?php echo gk_icon( 'instagram' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?></a><?php endif; ?>
             <?php
             if ( $twitter ) :
 				?>
-                <a href="https://x.com/<?php echo esc_attr( $twitter ); ?>" title="X" class="twitter" target="_blank"><i class="fab fa-x-twitter"></i></a><?php endif; ?>
+                <a href="https://x.com/<?php echo esc_attr( $twitter ); ?>" title="X" class="twitter" target="_blank" rel="noopener noreferrer"><?php echo gk_icon( 'x' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?></a><?php endif; ?>
             <?php
             if ( $email ) :
 				?>
-                <a href="mailto:<?php echo esc_attr( $email ); ?>" title="E-Mail" class="email"><i class="fas fa-envelope"></i></a><?php endif; ?>
+                <a href="mailto:<?php echo esc_attr( $email ); ?>" title="E-Mail" class="email"><?php echo gk_icon( 'envelope' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?></a><?php endif; ?>
         </p>
         <?php
         if ( 'yes' === $details ) :

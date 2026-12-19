@@ -6,7 +6,20 @@
  */
 
 if ( $show_events ) :
-    $ov_events = new WP_Query(
+    $roll_up_events = ! empty( $home_config['include_children'] ) && $term_id && function_exists( 'gk_get_node_descendant_ids' );
+    $event_tax_arg  = $roll_up_events
+        ? array(
+            'taxonomy'         => 'gk_zuordnung',
+            'field'            => 'term_id',
+            'terms'            => gk_get_node_descendant_ids( $term_id, true ),
+            'include_children' => false,
+        )
+        : array(
+            'taxonomy' => 'gk_zuordnung',
+            'field'    => 'slug',
+            'terms'    => $ov_slug,
+        );
+    $ov_events      = new WP_Query(
         array(
 			'post_type'      => 'gk_event',
 			'post_status'    => 'publish',
@@ -26,13 +39,7 @@ if ( $show_events ) :
 				),
 			),
 			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- Required taxonomy/date constraints preserve the configured content scope; WordPress caches these queries.
-			'tax_query'      => array(
-				array(
-					'taxonomy' => 'gk_zuordnung',
-					'field'    => 'slug',
-					'terms'    => $ov_slug,
-				),
-			),
+			'tax_query'      => array( $event_tax_arg ),
         )
     );
 
@@ -59,7 +66,16 @@ if ( $show_events ) :
                 </div>
                 <div class="gk-event__info">
                     <h3 class="gk-event__title"><?php the_title(); ?></h3>
-                    <?php if ( $start_time || $location ) : ?>
+                    <?php
+                    $event_chapter_badge = '';
+                    if ( $roll_up_events ) {
+                        $ev_terms = wp_get_post_terms( get_the_ID(), 'gk_zuordnung' );
+                        if ( ! is_wp_error( $ev_terms ) && ! empty( $ev_terms ) && (int) $ev_terms[0]->term_id !== (int) $term_id ) {
+                            $event_chapter_badge = $ev_terms[0]->name;
+                        }
+                    }
+                    ?>
+                    <?php if ( $start_time || $location || $event_chapter_badge ) : ?>
                     <p class="gk-event__meta">
                         <?php
                         if ( $start_time ) {
@@ -73,6 +89,9 @@ if ( $show_events ) :
                         if ( $location ) {
 							echo esc_html( $location );}
 						?>
+                        <?php if ( $event_chapter_badge ) : ?>
+                            <span class="gk-chapter-badge"><?php echo esc_html( $event_chapter_badge ); ?></span>
+                        <?php endif; ?>
                     </p>
                     <?php endif; ?>
                 </div>

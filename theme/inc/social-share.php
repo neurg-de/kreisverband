@@ -36,39 +36,44 @@ function gk_social_share( $echo = true ) { // phpcs:ignore Universal.NamingConve
 
         <a href="<?php echo esc_url( 'https://www.facebook.com/sharer/sharer.php?u=' . rawurlencode( $raw_url ) ); ?>"
             target="_blank" rel="noopener noreferrer" class="share-facebook" title="Auf Facebook teilen">
-            <span class="fa-brands fa-facebook-f" aria-hidden="true"></span>
+            <?php echo gk_icon( 'facebook' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon_registry(). ?>
             <span class="sr-only">Auf Facebook teilen</span>
         </a>
 
         <a href="<?php echo esc_url( 'https://x.com/intent/post?url=' . rawurlencode( $raw_url ) . '&text=' . rawurlencode( $title ) ); ?>"
             target="_blank" rel="noopener noreferrer" class="share-x" title="Auf X teilen">
-            <span class="fa-brands fa-x-twitter" aria-hidden="true"></span>
+            <?php echo gk_icon( 'x' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon_registry(). ?>
             <span class="sr-only">Auf X teilen</span>
         </a>
 
         <a href="<?php echo esc_url( 'https://bsky.app/intent/compose?text=' . rawurlencode( $title . ' ' . $raw_url ) ); ?>"
             target="_blank" rel="noopener noreferrer" class="share-bluesky" title="Auf Bluesky teilen">
-            <span class="fa-brands fa-bluesky" aria-hidden="true"></span>
+            <?php echo gk_icon( 'bluesky' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon_registry(). ?>
             <span class="sr-only">Auf Bluesky teilen</span>
         </a>
 
         <a href="<?php echo esc_url( 'https://wa.me/?text=' . rawurlencode( $title . ' ' . $raw_url ) ); ?>"
             target="_blank" rel="noopener noreferrer" class="share-whatsapp" title="Per WhatsApp teilen">
-            <span class="fa-brands fa-whatsapp" aria-hidden="true"></span>
+            <?php echo gk_icon( 'whatsapp' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon_registry(). ?>
             <span class="sr-only">Per WhatsApp teilen</span>
         </a>
 
         <a href="<?php echo esc_url( 'mailto:?subject=' . rawurlencode( $title ) . '&body=' . rawurlencode( $raw_excerpt . "\n\n" . $raw_url ) ); ?>"
             class="share-email" title="Per E-Mail teilen">
-            <span class="fa-solid fa-envelope" aria-hidden="true"></span>
+            <?php echo gk_icon( 'envelope' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon_registry(). ?>
             <span class="sr-only">Per E-Mail teilen</span>
         </a>
+
+        <button type="button" class="share-copy" data-copy-url="<?php echo esc_url( $raw_url ); ?>" title="<?php esc_attr_e( 'Link kopieren', 'neurg-kreisverband' ); ?>">
+            <?php echo gk_icon( 'copy' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon_registry(). ?>
+            <span class="sr-only"><?php esc_html_e( 'Link kopieren', 'neurg-kreisverband' ); ?></span>
+        </button>
     </div>
     <?php
     $output = ob_get_clean();
 
     if ( $echo ) {
-        echo wp_kses_post( $output );
+        echo wp_kses( $output, gk_allowed_svg_html() );
     }
     return $output;
 }

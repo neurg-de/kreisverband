@@ -108,32 +108,41 @@ function gk_add_abteilung_meta_box() {
  * @param WP_Post $post Content object.
  */
 function gk_abteilung_meta_cb( $post ) {
-    $terms = wp_get_post_terms( $post->ID, 'abteilung', array( 'fields' => 'all' ) );
-    $meta  = gk_get_abteilung_meta( $post->ID );
+    $assigned     = wp_get_post_terms( $post->ID, 'abteilung', array( 'fields' => 'ids' ) );
+    $assigned_ids = is_wp_error( $assigned ) ? array() : array_map( 'intval', $assigned );
+    $all_terms    = get_terms(
+        array(
+            'taxonomy'   => 'abteilung',
+            'hide_empty' => false,
+            'orderby'    => 'name',
+            'order'      => 'ASC',
+        )
+    );
+    $meta         = gk_get_abteilung_meta( $post->ID );
 
     wp_nonce_field( 'gk_abteilung_meta_nonce', 'gk_abteilung_meta_nonce' );
 
-    if ( empty( $terms ) || is_wp_error( $terms ) ) {
-        echo '<p class="description">Keine Abteilungen zugewiesen. Weise zuerst Abteilungen in der Seitenleiste zu.</p>';
+    if ( empty( $all_terms ) || is_wp_error( $all_terms ) ) {
+        echo '<p class="description">Es sind noch keine Abteilungen (z.&nbsp;B. Vorstand, Fraktion) angelegt. Lege rechts in der Seitenleiste zuerst eine Abteilung an.</p>';
         return;
     }
 
-    // Sort terms alphabetically.
-    usort( $terms, fn( $a, $b ) => strcasecmp( $a->name, $b->name ) );
     ?>
-    <table class="widefat fixed striped">
+    <p id="gk-abt-meta-empty" class="description"<?php echo ! empty( $assigned_ids ) ? ' style="display:none"' : ''; ?>>Wähle rechts unter <strong>Abteilungen</strong> eine oder mehrere Abteilungen aus – die Felder für Funktion und Reihenfolge erscheinen hier sofort, ohne vorher zu speichern.</p>
+    <table id="gk-abt-meta-table" class="widefat fixed striped"<?php echo empty( $assigned_ids ) ? ' style="display:none"' : ''; ?>>
         <thead>
             <tr>
                 <th style="width:25%">Abteilung</th>
-                <th style="width:15%">Position</th>
-                <th style="width:35%">Funktion</th>
-                <th style="width:15%">Nr. verstecken</th>
+                <th style="width:15%">Reihenfolge / Platz</th>
+                <th style="width:38%">Funktion / Rolle</th>
+                <th style="width:22%">Listenplatz-Nummer</th>
             </tr>
         </thead>
         <tbody>
         <?php
-        foreach ( $terms as $term ) :
+        foreach ( $all_terms as $term ) :
             $slug   = $term->slug;
+            $active = in_array( (int) $term->term_id, $assigned_ids, true );
             $entry  = wp_parse_args(
                 $meta[ $slug ] ?? array(),
                 array(
@@ -144,30 +153,54 @@ function gk_abteilung_meta_cb( $post ) {
             );
             $prefix = "gk_abt_meta[{$slug}]";
 			?>
-            <tr>
+            <tr class="gk-abt-meta-row" data-term-id="<?php echo esc_attr( $term->term_id ); ?>"<?php echo $active ? '' : ' style="display:none"'; ?>>
                 <td><strong><?php echo esc_html( $term->name ); ?></strong></td>
                 <td>
                     <input type="text" name="<?php echo esc_attr( $prefix ); ?>[position]"
                             value="<?php echo esc_attr( $entry['position'] ); ?>"
-                            class="small-text" placeholder="z.B. 1" />
+                            class="small-text" placeholder="z.B. 1" <?php disabled( ! $active ); ?> />
                 </td>
                 <td>
                     <input type="text" name="<?php echo esc_attr( $prefix ); ?>[function]"
                             value="<?php echo esc_attr( $entry['function'] ); ?>"
-                            class="regular-text" placeholder="z.B. Sprecherin" />
+                            class="regular-text" placeholder="z.B. Sprecherin" <?php disabled( ! $active ); ?> />
                 </td>
                 <td>
                     <label>
                         <input type="checkbox" name="<?php echo esc_attr( $prefix ); ?>[hidden]" value="1"
-                                <?php checked( $entry['hidden'] ); ?> />
-                        Verstecken
+                                <?php checked( $entry['hidden'] ); ?> <?php disabled( ! $active ); ?> />
+                        Nummer ausblenden
                     </label>
                 </td>
             </tr>
         <?php endforeach; ?>
         </tbody>
     </table>
-    <p class="description">Position bestimmt die Sortierung (aufsteigend). Personen ohne Position werden alphabetisch nach Personen mit Position einsortiert.</p>
+    <p class="description">„Reihenfolge / Platz“ bestimmt die Sortierung (1 zuerst). Mit „Nummer ausblenden“ bleibt die Sortierung aktiv, die Zahl wird aber nicht als Listenplatz angezeigt.</p>
+    <script>
+    (function(){
+        var table = document.getElementById('gk-abt-meta-table');
+        var emptyMsg = document.getElementById('gk-abt-meta-empty');
+        var checklist = document.getElementById('abteilungchecklist');
+        if (!table || !checklist) return;
+        function syncRows() {
+            var checked = {};
+            checklist.querySelectorAll('input[type="checkbox"]:checked').forEach(function(cb) {
+                checked[String(cb.value)] = true;
+            });
+            var visibleCount = 0;
+            table.querySelectorAll('tr.gk-abt-meta-row').forEach(function(row) {
+                var active = !!checked[row.getAttribute('data-term-id')];
+                row.style.display = active ? '' : 'none';
+                row.querySelectorAll('input').forEach(function(inp) { inp.disabled = !active; });
+                if (active) visibleCount++;
+            });
+            table.style.display = visibleCount ? '' : 'none';
+            if (emptyMsg) emptyMsg.style.display = visibleCount ? 'none' : '';
+        }
+        checklist.addEventListener('change', syncRows);
+    })();
+    </script>
     <?php
 }
 

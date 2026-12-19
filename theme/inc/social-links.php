@@ -108,16 +108,21 @@ function gk_normalize_social_url( $platform, $input ) {
     $platforms = gk_social_platforms();
     $def       = $platforms[ $platform ] ?? null;
 
-    // Already a URL — return cleaned.
+    // Already a URL — validate http/https scheme and non-empty host.
     if ( preg_match( '#^https?://#i', $input ) ) {
-        return $input;
+        $clean = esc_url_raw( $input, array( 'http', 'https' ) );
+        $host  = $clean ? wp_parse_url( $clean, PHP_URL_HOST ) : '';
+        return $host && false !== strpos( $host, '.' ) ? $clean : '';
     }
 
     // Mastodon: instance-specific, can't build from username alone.
-    // Accept @user@instance format and build URL.
+    // Accept @user@instance format and validate host strictly.
     if ( 'mastodon' === $platform ) {
-        if ( preg_match( '#^@?([^@]+)@(.+)$#', $input, $m ) ) {
-            return 'https://' . $m[2] . '/@' . $m[1];
+        if ( preg_match( '#^@?([A-Za-z0-9._-]+)@([A-Za-z0-9.-]+\.[A-Za-z]{2,})$#', $input, $m ) ) {
+            $host = strtolower( $m[2] );
+            if ( false === strpos( $host, '..' ) && '-' !== $host[0] ) {
+                return 'https://' . $host . '/@' . rawurlencode( $m[1] );
+            }
         }
         return '';
     }
@@ -198,7 +203,7 @@ function gk_social_links_bar( $links, $args = array() ) {
             }
 			?>
             <a href="<?php echo esc_url( $url ); ?>" target="_blank" rel="noopener noreferrer" title="<?php echo esc_attr( $def['label'] ); ?>" data-platform="<?php echo esc_attr( $platform ); ?>">
-                <i class="<?php echo esc_attr( $def['icon'] ); ?>" aria-hidden="true"></i>
+                <?php echo gk_icon( $platform ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon_registry(). ?>
                 <span class="gk-social-links__label"><?php echo esc_html( $def['label'] ); ?></span>
             </a>
         <?php endforeach; ?>
@@ -217,20 +222,26 @@ function gk_social_links_bar( $links, $args = array() ) {
  * @return array<string, string> Platform key => URL.
  */
 function gk_get_context_social_links() {
-    global $post;
-
-    // Try OV/KV term meta first.
-    $slug = isset( $post ) ? gk_public_post_zuordnung_slug( $post->ID ) : '';
+    $slug = function_exists( 'gk_legal_context_slug' ) ? gk_legal_context_slug() : '';
+    if ( empty( $slug ) ) {
+        global $post;
+        $slug = isset( $post ) ? gk_public_post_zuordnung_slug( $post->ID ) : '';
+    }
     if ( empty( $slug ) ) {
         $slug = 'kreisverband';
     }
 
     $term = get_term_by( 'slug', $slug, 'gk_zuordnung' );
-    if ( $term ) {
-        $contact = gk_get_ov_contact( $term->term_id );
-        $links   = gk_build_social_links( $contact );
-        if ( ! empty( $links ) ) {
-            return $links;
+    if ( $term && ! is_wp_error( $term ) ) {
+        $chain = function_exists( 'gk_get_node_ancestors' )
+            ? gk_get_node_ancestors( $term->term_id, true )
+            : array( $term );
+        foreach ( $chain as $node ) {
+            $contact = gk_get_ov_contact( $node->term_id );
+            $links   = gk_build_social_links( $contact );
+            if ( ! empty( $links ) ) {
+                return $links;
+            }
         }
     }
 
@@ -283,7 +294,7 @@ function gk_footer_social_bar() {
             }
 			?>
             <a href="<?php echo esc_url( $url ); ?>" target="_blank" rel="noopener noreferrer" title="<?php echo esc_attr( $def['label'] ); ?>" data-platform="<?php echo esc_attr( $platform ); ?>" style="--brand-color: <?php echo esc_attr( $def['color'] ); ?>">
-                <i class="<?php echo esc_attr( $def['icon'] ); ?>" aria-hidden="true"></i>
+                <?php echo gk_icon( $platform ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon_registry(). ?>
                 <span class="gk-social-links__label"><?php echo esc_html( $def['label'] ); ?></span>
             </a>
         <?php endforeach; ?>

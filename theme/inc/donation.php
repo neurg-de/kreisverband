@@ -57,22 +57,39 @@ function gk_sanitize_donation_settings( $input ) {
 }
 
 /**
- * Get donation config.
+ * Get donation config, optionally walking ancestor chain from a chapter term up to root.
+ *
+ * @param int $term_id Optional chapter term ID (0 = root global config).
+ * @return array
  */
-function gk_get_donation_config() {
+function gk_get_donation_config( $term_id = 0 ) {
+    $defaults = array(
+		'enabled'     => false,
+		'twingle_url' => '',
+		'bank_name'   => '',
+		'iban'        => '',
+		'bic'         => '',
+		'paypal_url'  => '',
+		'purpose'     => '',
+		'cta_text'    => 'Jetzt spenden',
+		'cta_subtext' => '',
+    );
+
+    if ( $term_id && function_exists( 'gk_get_node_ancestors' ) ) {
+        foreach ( gk_get_node_ancestors( (int) $term_id, true ) as $node ) {
+            if ( function_exists( 'gk_is_root_term' ) && gk_is_root_term( $node ) ) {
+                break;
+            }
+            $node_cfg = get_term_meta( $node->term_id, '_gk_donation', true );
+            if ( is_array( $node_cfg ) && ! empty( $node_cfg['enabled'] ) ) {
+                return wp_parse_args( $node_cfg, $defaults );
+            }
+        }
+    }
+
     return wp_parse_args(
         get_option( 'gk_donation', array() ),
-        array(
-			'enabled'     => false,
-			'twingle_url' => '',
-			'bank_name'   => '',
-			'iban'        => '',
-			'bic'         => '',
-			'paypal_url'  => '',
-			'purpose'     => '',
-			'cta_text'    => 'Jetzt spenden',
-			'cta_subtext' => '',
-        )
+        $defaults
     );
 }
 
@@ -92,10 +109,15 @@ function gk_get_donate_page_url( $config = null ) {
         $config = gk_get_donation_config();
     }
 
-    // Look for a published page with slug "spenden".
-    $page = get_page_by_path( 'spenden' );
-    if ( $page && 'publish' === $page->post_status ) {
-        return get_permalink( $page );
+    // Look for a public, non-password-protected root page with slug "spenden".
+    $page = get_page_by_path( 'spenden', OBJECT, 'page' );
+    if ( $page && gk_public_page_id( $page->ID ) ) {
+        $page_terms = function_exists( 'gk_object_scope_ids' ) ? gk_object_scope_ids( $page->ID ) : array();
+        $root_term  = get_term_by( 'slug', 'kreisverband', 'gk_zuordnung' );
+        $root_id    = $root_term ? (int) $root_term->term_id : 0;
+        if ( empty( $page_terms ) || ( $root_id && in_array( $root_id, $page_terms, true ) ) ) {
+            return get_permalink( $page );
+        }
     }
 
     // Fallback to PayPal (external link, safe to open directly).

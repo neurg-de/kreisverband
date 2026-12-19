@@ -276,7 +276,7 @@ endswitch; // landing_mode.
 		rewind_posts();
 		while ( have_posts() ) :
 			the_post();
-			if ( trim( wp_strip_all_tags( get_the_content() ) ) ) :
+			if ( '' !== trim( get_the_content() ) ) :
 				?>
 <section class="gk-intro">
     <div class="inner">
@@ -474,7 +474,7 @@ endif;
     <div class="inner">
         <div class="gk-section-header">
             <h2>Werde aktiv</h2>
-            <p>Es gibt viele Wege, grüne Politik in deinem Landkreis mitzugestalten.</p>
+            <p>Es gibt viele Wege, grüne Politik vor Ort mitzugestalten.</p>
         </div>
         <div class="gk-engage__grid">
             <div class="gk-engage__card">
@@ -515,7 +515,7 @@ endif;
                 </div>
                 <h3>Schreib uns</h3>
                 <p>Fragen, Ideen, Kritik? Wir freuen uns über jede Nachricht und antworten so schnell wie möglich.</p>
-                <a href="/kontakt" class="gk-btn gk-btn--primary">
+                <a href="<?php echo esc_url( home_url( '/kontakt/' ) ); ?>" class="gk-btn gk-btn--primary">
                     Kontakt aufnehmen
                 </a>
             </div>

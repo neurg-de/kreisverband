@@ -1,0 +1,599 @@
+// ==========================================================================
+// Extra Design System Components:
+// Icons, N-Layer Breadcrumb, Chapter Badges, Child Chapters Grid,
+// Initials Avatar, Lightbox, Sticky OV Bar, Event List, Pagination,
+// Donation Box & Bar, Share Copy Feedback, Accessible Focus Rings.
+// ==========================================================================
+
+// ── Global accessible focus-visible ring ────────────────────────────────────
+
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+}
+
+// ── Self-hosted Inline SVG Icons ────────────────────────────────────────────
+
+.gk-icon {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    vertical-align: -0.125em;
+    flex-shrink: 0;
+}
+
+// ── Persistent N-Layer Hierarchy Breadcrumb Bar ─────────────────────────────
+
+.gk-hierarchy-bar {
+    position: relative;
+    z-index: 40;
+    background: var(--color-bg-light);
+    border-bottom: 1px solid var(--gray-300);
+    font-size: 0.875rem;
+    line-height: 1.4;
+
+    &__inner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2) var(--space-4);
+        padding-top: var(--space-2);
+        padding-bottom: var(--space-2);
+    }
+
+    &__back {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        font-weight: 700;
+        color: var(--color-primary);
+        text-decoration: none;
+        white-space: nowrap;
+        padding: 4px 10px 4px 6px;
+        border-radius: var(--radius-full);
+        background: var(--color-surface);
+        border: 1px solid var(--gray-300);
+
+        &:hover {
+            background: var(--color-primary);
+            border-color: var(--color-primary);
+            color: var(--color-text-inverse);
+        }
+    }
+
+    &__crumbs {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: var(--space-1);
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    &__crumb {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-1);
+        white-space: nowrap;
+        color: var(--color-text-muted);
+
+        a {
+            color: var(--color-link);
+            text-decoration: none;
+            font-weight: 600;
+            padding: 2px 4px;
+            border-radius: var(--radius-sm);
+
+            &:hover {
+                text-decoration: underline;
+                color: var(--color-link-hover);
+            }
+        }
+
+        &.is-current {
+            color: var(--color-text);
+            font-weight: 700;
+        }
+    }
+
+    &__sep {
+        display: inline-flex;
+        align-items: center;
+        color: var(--color-text-muted);
+        font-size: 0.8em;
+    }
+
+    &__switcher {
+        position: relative;
+        margin-left: auto;
+
+        summary {
+            display: inline-flex;
+            align-items: center;
+            gap: var(--space-1);
+            padding: 4px 10px;
+            border-radius: var(--radius-full);
+            background: var(--color-surface);
+            border: 1px solid var(--gray-300);
+            color: var(--color-text);
+            font-weight: 600;
+            cursor: pointer;
+            list-style: none;
+            white-space: nowrap;
+
+            &::-webkit-details-marker { display: none; }
+        }
+    }
+
+    &__menu {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 4px);
+        min-width: 220px;
+        max-height: 280px;
+        overflow-y: auto;
+        background: var(--color-surface);
+        border: 1px solid var(--gray-300);
+        border-radius: var(--radius-md);
+        box-shadow: var(--shadow-lg);
+        list-style: none;
+        margin: 0;
+        padding: var(--space-2) 0;
+        z-index: 60;
+
+        a {
+            display: block;
+            padding: var(--space-2) var(--space-4);
+            color: var(--color-text);
+            text-decoration: none;
+            font-weight: 600;
+
+            &:hover,
+            &.is-current {
+                background: var(--color-bg-light);
+                color: var(--color-primary);
+            }
+        }
+    }
+}
+
+// Ensure footer bottom text never collides with the floating back-to-top button.
+.site-footer .footer-bottom .inner {
+    padding-bottom: var(--space-10);
+}
+
+// ── Chapter Badge (Rolled-up Posts/Events & Child Chapter Cards) ────────────
+
+.gk-chapter-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.6rem;
+    border-radius: var(--radius-full);
+    background: var(--klee-50);
+    color: var(--tanne-700);
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.4;
+    text-decoration: none;
+    border: 1px solid var(--klee-200);
+
+    a#{&}:hover,
+    a:hover & {
+        background: var(--color-primary);
+        color: var(--color-text-inverse);
+        border-color: var(--color-primary);
+    }
+}
+
+// ── Child Chapters Section (N-Layer Parent Pages & gk/chapters Block) ───────
+
+.gk-ov-children {
+    padding: var(--space-14) 0;
+    background: var(--color-bg);
+}
+
+.gk-ov-children-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: var(--space-5);
+}
+
+.gk-ov-child-card {
+    background: var(--color-surface);
+    border: 1px solid var(--gray-300);
+    border-radius: var(--radius-md);
+    padding: var(--space-5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    transition: box-shadow 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+
+    &:hover {
+        box-shadow: var(--shadow-md);
+        border-color: var(--color-primary);
+        transform: translateY(-2px);
+    }
+
+    h3 {
+        font-family: var(--font-heading);
+        font-size: 1.15rem;
+        margin: 0;
+        line-height: 1.3;
+
+        a {
+            color: var(--color-text);
+            text-decoration: none;
+
+            &:hover {
+                color: var(--color-primary);
+            }
+        }
+    }
+
+    &__status {
+        margin: 0;
+        font-size: 0.875rem;
+        color: var(--color-text-muted);
+    }
+}
+
+// ── Initials Avatar Fallback (Replaces Missing nopic.jpg / platzhalter.png) ─
+
+.gk-avatar-initials {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    min-height: 120px;
+    background: var(--tanne-50);
+    color: var(--tanne-700);
+    font-family: var(--font-heading);
+    font-size: 2.25rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    border-radius: var(--radius-md);
+    user-select: none;
+
+    &--lg {
+        width: 180px;
+        height: 180px;
+        border-radius: var(--radius-full);
+        font-size: 3rem;
+    }
+}
+
+// ── Accessible Image Lightbox ───────────────────────────────────────────────
+
+.gk-lightbox-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    background: rgba(0, 22, 14, 0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-8) var(--space-4);
+}
+
+.gk-lightbox-close {
+    position: fixed;
+    top: var(--space-4);
+    right: var(--space-4);
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius-full);
+    border: 2px solid #fff;
+    background: rgba(0, 34, 22, 0.85);
+    color: #fff;
+    font-size: 1.75rem;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 100001;
+
+    &:hover {
+        background: var(--color-cta);
+        color: var(--tanne-900);
+        border-color: var(--color-cta);
+    }
+}
+
+.gk-lightbox-img {
+    max-width: min(92vw, 1200px);
+    max-height: 80vh;
+    width: auto;
+    height: auto;
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-lg);
+}
+
+.gk-lightbox-caption {
+    margin: var(--space-4) 0 0;
+    color: var(--sand-100);
+    font-size: 0.95rem;
+    text-align: center;
+    max-width: 700px;
+}
+
+// ── Sticky "Gliederungen in deiner Nähe" Bar ────────────────────────────────
+
+.gk-sticky-ov {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 900;
+    background: var(--tanne-700);
+    color: #fff;
+    box-shadow: var(--shadow-lg);
+    transform: translateY(100%);
+    transition: transform 0.3s ease;
+
+    &.is-visible {
+        transform: translateY(0);
+    }
+
+    &__link {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+        min-height: 48px;
+        padding: var(--space-3) var(--space-4);
+        color: #fff;
+        font-weight: 700;
+        text-decoration: none;
+
+        &:hover {
+            background: var(--tanne-800);
+            color: var(--color-cta);
+        }
+    }
+}
+
+// ── Event List ([termine], gk/events block, archive-gk_event.php) ───────────
+
+.gk-event-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    margin: var(--space-6) 0;
+}
+
+.gk-event-item {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-5);
+    padding: var(--space-5);
+    background: var(--color-surface);
+    border: 1px solid var(--gray-300);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+
+    &__date {
+        flex: 0 0 68px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: var(--space-2);
+        background: var(--tanne-700);
+        color: #fff;
+        border-radius: var(--radius-sm);
+        text-align: center;
+        line-height: 1.15;
+
+        .gk-date__day {
+            font-family: var(--font-heading);
+            font-size: 1.65rem;
+            font-weight: 700;
+        }
+
+        .gk-date__month {
+            font-size: 0.8125rem;
+            text-transform: uppercase;
+            font-weight: 700;
+        }
+
+        .gk-date__year {
+            font-size: 0.75rem;
+            opacity: 0.85;
+        }
+    }
+
+    &__info {
+        flex: 1 1 auto;
+        min-width: 0;
+
+        h3 {
+            margin: 0 0 var(--space-2);
+            font-size: 1.2rem;
+            line-height: 1.3;
+
+            a {
+                color: var(--color-text);
+                text-decoration: none;
+
+                &:hover {
+                    color: var(--color-primary);
+                    text-decoration: underline;
+                }
+            }
+        }
+    }
+
+    &__meta {
+        margin: var(--space-1) 0 0;
+        font-size: 0.9375rem;
+        color: var(--color-text-muted);
+    }
+
+    &__desc {
+        margin: var(--space-2) 0 0;
+        font-size: 0.9375rem;
+        line-height: 1.5;
+    }
+}
+
+.termine-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    margin: var(--space-4) 0 var(--space-6);
+
+    select {
+        width: auto;
+        min-width: 220px;
+    }
+}
+
+// ── Pagination (gk_page_navi / the_posts_pagination) ────────────────────────
+
+.navigation.pagination {
+    margin: var(--space-10) 0 var(--space-4);
+
+    .nav-links {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-2);
+    }
+
+    .page-numbers {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 var(--space-3);
+        border: 2px solid var(--color-border);
+        border-radius: var(--radius-full);
+        background: var(--color-surface);
+        color: var(--color-text);
+        font-weight: 700;
+        text-decoration: none;
+        transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+
+        &:hover {
+            background: var(--color-primary);
+            border-color: var(--color-primary);
+            color: var(--color-text-inverse);
+        }
+
+        &.current {
+            background: var(--color-primary);
+            border-color: var(--color-primary);
+            color: var(--color-text-inverse);
+        }
+
+        &.dots {
+            border-color: transparent;
+            background: transparent;
+            min-width: auto;
+        }
+    }
+}
+
+// ── Donation Block & Progress Bar ───────────────────────────────────────────
+
+.spenden-block {
+    background: var(--color-surface);
+    border: 1px solid var(--gray-300);
+    border-radius: var(--radius-lg);
+    padding: var(--space-8);
+    margin: var(--space-6) 0;
+    box-shadow: var(--shadow-sm);
+}
+
+.spendenbalken {
+    margin: var(--space-6) 0;
+
+    &__bar {
+        width: 100%;
+        height: 18px;
+        background: var(--gray-200);
+        border-radius: var(--radius-full);
+        overflow: hidden;
+    }
+
+    &__fill {
+        height: 100%;
+        background: var(--klee-600);
+        border-radius: var(--radius-full);
+        transition: width 0.4s ease;
+    }
+
+    &__meta {
+        display: flex;
+        justify-content: space-between;
+        margin-top: var(--space-2);
+        font-size: 0.9375rem;
+        font-weight: 700;
+    }
+}
+
+// ── Social Share Copy Button Feedback ───────────────────────────────────────
+
+.share-copy {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    cursor: pointer;
+
+    &.is-copied {
+        background: var(--klee-600);
+        color: #fff;
+        border-color: var(--klee-600);
+    }
+}
+
+// ── Dark Mode Adjustments for Extra Components ──────────────────────────────
+
+@media (prefers-color-scheme: dark) {
+    body:not(.no-dark-mode) {
+        .gk-hierarchy-bar {
+            background: var(--tanne-800);
+            border-bottom-color: var(--tanne-700);
+        }
+
+        .gk-chapter-badge {
+            background: var(--tanne-700);
+            color: var(--sand-100);
+            border-color: var(--tanne-500);
+        }
+
+        .gk-ov-child-card,
+        .gk-event-item,
+        .spenden-block {
+            background: var(--tanne-800);
+            border-color: var(--tanne-600);
+        }
+
+        .gk-avatar-initials {
+            background: var(--tanne-700);
+            color: var(--sand-100);
+        }
+
+        .gk-event-item__date {
+            background: var(--klee-700);
+        }
+
+        .spendenbalken__bar {
+            background: var(--tanne-700);
+        }
+    }
+}
