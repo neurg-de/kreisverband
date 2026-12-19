@@ -564,7 +564,7 @@ function gk_context_social_bar() {
 				continue;
             }
 			?>
-            <li><a href="<?php echo esc_url( $url ); ?>" target="_blank" rel="noopener noreferrer" title="<?php echo esc_attr( $def['label'] ); ?>"><?php echo gk_icon( $def['icon'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon(). ?><span class="screen-reader-text"><?php echo esc_html( $def['label'] ); ?></span></a></li>
+            <li><a href="<?php echo esc_url( $url ); ?>" target="_blank" rel="noopener noreferrer" title="<?php echo esc_attr( $def['label'] ); ?>"><?php echo gk_icon( $platform ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon(). ?><span class="screen-reader-text"><?php echo esc_html( $def['label'] ); ?></span></a></li>
         <?php endforeach; ?>
         </ul>
     </nav>

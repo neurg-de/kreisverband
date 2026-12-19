@@ -4,7 +4,7 @@ Contributors: severinkistner
 Requires at least: 6.4
 Tested up to: 6.9
 Requires PHP: 8.1
-Stable tag: 0.12.3
+Stable tag: 0.12.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -51,6 +51,9 @@ Als Administrator unter Verband eine Untergliederung anlegen und eine lokale Sta
 Keine. Alle Funktionen (Events, SEO, Kontaktformular, Cookie-Consent) sind im Theme integriert.
 
 == Changelog ==
+
+= 0.12.4 =
+* Schwebende Social-Media-Leiste am rechten Bildschirmrand rendert nun wieder alle Plattform-Icons als lokale Inline-SVGs (`gk_icon( $platform )`).
 
 = 0.12.3 =
 * Desktop-Layout in OV-Beiträgen behoben: Linke Seitennavigation und darunterliegende Kontakt-Box überlagern sich bei längeren Menüs oder beim Scrollen nicht mehr (`grid-template-rows: auto 1fr` + nicht-überlappende Stapelung).
