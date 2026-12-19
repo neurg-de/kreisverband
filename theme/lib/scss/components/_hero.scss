@@ -268,8 +268,8 @@
 }
 
 // --- Hero behind nav ---
-// On pages with a full hero, the nav overlays the hero image.
-body:has(.gk-hero:not(.gk-hero--minimal)) {
+// On pages with a full hero (and no hierarchy breadcrumb bar), the nav overlays the hero image.
+body:has(.gk-hero:not(.gk-hero--minimal)):not(:has(.gk-hierarchy-bar)) {
 
     @media (min-width: 768px) {
         #nav-desktop {
@@ -309,8 +309,8 @@ body:has(.gk-hero:not(.gk-hero--minimal)) {
             nav.nav-main > ul > li:not(.cta).current-menu-ancestor > a,
             nav.nav-main > .nav-fallback > ul > li:not(.cta).current-menu-item > a,
             nav.nav-main > .nav-fallback > ul > li:not(.cta).current-menu-ancestor > a {
-                color: var(--color-cta);
-                border-bottom-color: var(--color-cta);
+                color: #fff;
+                border-bottom-color: #fff;
             }
 
             nav.nav-main > ul > li.suche > a,

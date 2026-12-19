@@ -41,7 +41,7 @@ $show_engage  = true;
 
 $ov_header = gk_get_ov_header( $term_id );
 
-$donation     = function_exists( 'gk_get_donation_config' ) ? gk_get_donation_config() : array();
+$donation     = function_exists( 'gk_get_donation_config' ) ? gk_get_donation_config( $term_id ) : array();
 $has_donation = ! empty( $donation['enabled'] );
 $donate_url   = gk_get_donate_page_url( $donation );
 $donate_cta   = $donation['cta_text'] ?? 'Jetzt spenden';
@@ -96,8 +96,9 @@ if ( $home_config['title'] ) {
     $hero_title = $home_config['title'];
 }
 // Filenames come exclusively from the known section whitelist.
+$allowed_sections = gk_ov_section_labels_for_term( $term_id );
 foreach ( gk_ov_home_sections( $term_id ) as $section => $visible ) {
-    if ( $visible && isset( gk_ov_section_labels()[ $section ] ) ) {
+    if ( $visible && isset( $allowed_sections[ $section ] ) ) {
         require GK_DIR . '/template-parts/ov-home/' . $section . '.php';
     }
 }

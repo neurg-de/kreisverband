@@ -26,14 +26,14 @@ if ( $has_contact ) :
                 <address class="gk-contact__details">
                     <?php if ( ! empty( $contact['anschrift'] ) ) : ?>
                     <div class="gk-contact__item">
-                        <i class="fas fa-location-dot" aria-hidden="true"></i>
+                        <?php echo gk_icon( 'location' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?>
                         <span><?php echo nl2br( esc_html( $contact['anschrift'] ) ); ?></span>
                     </div>
                     <?php endif; ?>
                     <?php if ( ! empty( $contact['telefon'] ) ) : ?>
                     <div class="gk-contact__item">
                         <a href="tel:<?php echo esc_attr( preg_replace( '/[^+0-9]/', '', $contact['telefon'] ) ); ?>">
-                            <i class="fas fa-phone" aria-hidden="true"></i>
+                            <?php echo gk_icon( 'phone' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?>
                             <span><?php echo esc_html( $contact['telefon'] ); ?></span>
                         </a>
                     </div>
@@ -41,7 +41,7 @@ if ( $has_contact ) :
                     <?php if ( ! empty( $contact['email'] ) ) : ?>
                     <div class="gk-contact__item">
                         <a href="mailto:<?php echo esc_attr( $contact['email'] ); ?>">
-                            <i class="fas fa-envelope" aria-hidden="true"></i>
+                            <?php echo gk_icon( 'envelope' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?>
                             <span><?php echo esc_html( $contact['email'] ); ?></span>
                         </a>
                     </div>
@@ -49,7 +49,7 @@ if ( $has_contact ) :
                     <?php if ( ! empty( $contact['www'] ) ) : ?>
                     <div class="gk-contact__item">
                         <a href="<?php echo esc_url( $contact['www'] ); ?>" target="_blank" rel="noopener">
-                            <i class="fas fa-globe" aria-hidden="true"></i>
+                            <?php echo gk_icon( 'globe' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?>
                             <span><?php echo esc_html( preg_replace( '#^https?://(www\.)?#', '', rtrim( $contact['www'], '/' ) ) ); ?></span>
                         </a>
                     </div>

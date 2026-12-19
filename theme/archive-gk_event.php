@@ -14,7 +14,7 @@ get_header(); ?>
             <h1 class="page-title">Termine</h1>
             <p class="event-ical-feed">
                 <a href="<?php echo esc_url( gk_event_ical_url() ); ?>" title="Angezeigte Termine als iCal abonnieren">
-                    <span class="fa fa-calendar" aria-hidden="true"></span> iCal-Feed abonnieren
+                    <?php echo gk_icon( 'calendar' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?> iCal-Feed abonnieren
                 </a>
             </p>
         </header>
@@ -31,8 +31,8 @@ get_header(); ?>
         ?>
         <?php if ( ! is_wp_error( $zuordnung_terms ) && count( $zuordnung_terms ) > 1 ) : ?>
         <form class="termine-filter" method="get" action="<?php echo esc_url( home_url( '/termine/' ) ); ?>">
-            <label for="zuordnung">Zuordnung:</label>
-            <select name="zuordnung" id="zuordnung" onchange="this.form.submit()">
+            <label for="zuordnung">Gliederung:</label>
+            <select name="zuordnung" id="zuordnung">
                 <option value="">Alle</option>
                 <?php foreach ( $zuordnung_terms as $area_term ) : ?>
                     <option value="<?php echo esc_attr( $area_term->slug ); ?>" <?php selected( $current_zuordnung, $area_term->slug ); ?>>
@@ -40,7 +40,7 @@ get_header(); ?>
                     </option>
                 <?php endforeach; ?>
             </select>
-            <noscript><button type="submit">Filtern</button></noscript>
+            <button type="submit" class="gk-btn gk-btn--filter gk-btn--sm">Filtern</button>
         </form>
         <?php endif; ?>
 
@@ -56,12 +56,15 @@ get_header(); ?>
                 $end_time   = get_post_meta( get_the_ID(), 'gk_event_end_time', true );
                 $location   = get_post_meta( get_the_ID(), 'gk_event_location', true );
 				?>
+                <?php $start_ts = $start_date ? strtotime( $start_date ) : false; ?>
                 <article class="gk-event-item clearfix">
+                    <?php if ( $start_ts ) : ?>
                     <div class="gk-event-item__date">
-                        <span class="gk-date__day"><?php echo esc_html( date_i18n( 'd', strtotime( $start_date ) ) ); ?></span>
-                        <span class="gk-date__month"><?php echo esc_html( date_i18n( 'M', strtotime( $start_date ) ) ); ?></span>
-                        <span class="gk-date__year"><?php echo esc_html( date_i18n( 'Y', strtotime( $start_date ) ) ); ?></span>
+                        <span class="gk-date__day"><?php echo esc_html( date_i18n( 'd', $start_ts ) ); ?></span>
+                        <span class="gk-date__month"><?php echo esc_html( date_i18n( 'M', $start_ts ) ); ?></span>
+                        <span class="gk-date__year"><?php echo esc_html( date_i18n( 'Y', $start_ts ) ); ?></span>
                     </div>
+                    <?php endif; ?>
                     <div class="gk-event-item__info">
                         <h3><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h3>
                         <?php

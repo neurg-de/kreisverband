@@ -41,7 +41,7 @@ function gk_cookie_consent_banner() {
                     <li><strong>gk_cookie_consent</strong> — Speichert, dass du diesen Hinweis bestätigt hast. Gültigkeit: 1 Jahr.</li>
                 </ul>
             </details>
-            <button type="button" id="gk-cookie-accept" class="gk-cookie-accept">Verstanden</button>
+            <button type="button" id="gk-cookie-accept" class="gk-cookie-accept gk-btn gk-btn--primary">Verstanden</button>
         </div>
     </div>
     <script>

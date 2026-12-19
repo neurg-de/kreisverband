@@ -57,7 +57,7 @@
 			title: 'Abteilung',
 			description: 'Zeigt eine filterbare Personenliste einer Abteilung.',
 			icon: icon,
-			category: 'widgets',
+			category: 'neurg',
 			keywords: [ 'personen', 'liste', 'abteilung', 'personenliste', 'grid' ],
 			supports: {
 				html: false,

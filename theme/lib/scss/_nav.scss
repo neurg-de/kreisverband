@@ -166,15 +166,20 @@ nav.nav-main {
                     border-bottom: none !important;
                 }
 
-                > a:hover,
-                &.current-menu-item > a {
+                > a:hover {
                     background-color: var(--color-cta);
                     color: var(--color-on-cta);
                     fill: var(--color-on-cta);
                 }
 
+                &.current-menu-item > a {
+                    background-color: var(--color-accent);
+                    color: #fff;
+                    fill: #fff;
+                }
+
                 > a:focus-visible {
-                    outline: 2px solid var(--color-info);
+                    outline: 2px solid var(--color-focus);
                     outline-offset: 2px;
                 }
 
@@ -321,6 +326,20 @@ nav.nav-main {
                 color: var(--color-primary);
             }
         }
+
+        // Preserve nested submenus when an item overflows into "Mehr".
+        li > ul {
+            list-style: none;
+            margin: 0;
+            padding: 0;
+            background: var(--color-bg-light);
+
+            li a {
+                padding-left: var(--space-8);
+                font-weight: 400;
+                font-size: 0.875rem;
+            }
+        }
     }
 }
 
@@ -420,25 +439,59 @@ body.nav-open {
     overflow: hidden;
 }
 
+.header-mobile .switch-menu {
+    background: transparent;
+    border: none;
+    color: var(--color-primary);
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.35rem;
+    cursor: pointer;
+    padding: 0;
+
+    &:focus-visible {
+        outline: 2px solid var(--color-focus);
+        outline-offset: 2px;
+    }
+}
+
 .nav-mobile-view {
-    background: var(--color-primary);
+    // Always stay dark Tanne with crisp light text in both light & dark modes.
+    background: var(--tanne-700);
+    color: #fff;
     height: 100%;
     overflow-y: auto;
     padding: var(--space-4);
 
+    @media (prefers-color-scheme: dark) {
+        body:not(.no-dark-mode) & {
+            background: var(--tanne-900);
+        }
+    }
+
     .switch-menu {
-        display: flex;
+        display: inline-flex;
+        align-items: center;
         justify-content: flex-end;
+        margin-left: auto;
         gap: var(--space-2);
         margin-bottom: var(--space-4);
+        min-height: 44px;
+        background: transparent;
+        border: none;
+        cursor: pointer;
         font-size: 1rem;
         font-weight: 700;
-        color: var(--color-text-inverse);
+        color: #fff;
+        width: 100%;
 
         &:hover { color: var(--color-cta); }
 
         &:focus-visible {
-            outline: 2px solid var(--color-text-inverse);
+            outline: 2px solid var(--color-focus);
             outline-offset: 2px;
         }
     }
@@ -455,7 +508,7 @@ body.nav-open {
 
         // Beats the shared `.logolink .gk-site-name` brand colour (green on green here).
         .logolink .gk-site-name {
-            color: var(--color-text-inverse) !important;
+            color: #fff !important;
             white-space: normal;
         }
 
@@ -463,7 +516,7 @@ body.nav-open {
             display: block;
             font-family: var(--font-heading);
             font-weight: 700;
-            color: var(--color-text-inverse);
+            color: #fff;
             font-size: 1.125rem;
         }
     }
@@ -476,7 +529,7 @@ body.nav-open {
         li {
             a {
                 display: block;
-                color: var(--color-text-inverse);
+                color: #fff;
                 padding: var(--space-3) 0;
                 border-bottom: 1px solid rgba(255, 255, 255, 0.15);
                 font-family: var(--font-body);
@@ -487,7 +540,10 @@ body.nav-open {
                 &:hover { color: var(--color-cta); }
             }
 
-            &.current-menu-item > a { color: var(--color-cta); }
+            &.current-menu-item > a {
+                color: #fff;
+                border-bottom: 2px solid var(--klee-400);
+            }
 
             // Submenu
             ul {
@@ -514,17 +570,17 @@ body.nav-open {
         padding: var(--space-2) var(--space-3);
         border: 1px solid rgba(255, 255, 255, 0.3);
         background: rgba(255, 255, 255, 0.1);
-        color: var(--color-text-inverse);
+        color: #fff;
         border-radius: var(--radius-sm);
         font-size: 1rem; // ≥16px prevents iOS zoom-on-focus
         min-width: 0;
 
-        &::placeholder { color: rgba(255, 255, 255, 0.7); }
+        &::placeholder { color: rgba(255, 255, 255, 0.78); }
     }
 
     .button-submit {
-        background: var(--color-text-inverse);
-        color: var(--color-primary);
+        background: #fff;
+        color: var(--tanne-800);
         border: none;
         padding: var(--space-2) var(--space-3);
         border-radius: var(--radius-sm);
@@ -533,7 +589,7 @@ body.nav-open {
 
         &:hover {
             background: var(--color-cta);
-            color: var(--color-on-cta);
+            color: var(--tanne-900);
         }
     }
 }

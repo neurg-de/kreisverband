@@ -39,58 +39,83 @@ function gk_seo_meta_tags() {
     $og_image_w     = 0;
     $og_image_h     = 0;
 
-    if ( is_singular() ) {
+    $ov_subpage = function_exists( 'gk_ov_subpage_context' ) ? gk_ov_subpage_context() : null;
+    $ov_archive = function_exists( 'gk_ov_news_context' ) ? gk_ov_news_context() : null;
+
+    if ( $ov_subpage ) {
+        $sub_cfg  = gk_ov_subpage_config( $ov_subpage['term']->term_id );
+        $og_title = $sub_cfg[ 'label_' . $ov_subpage['page'] ] . ' – ' . $ov_subpage['term']->name;
+        $og_url   = gk_ov_subpage_url( $ov_subpage['term']->term_id, $ov_subpage['page'] );
+    } elseif ( $ov_archive ) {
+        $og_title = ( $ov_archive['category'] ? $ov_archive['category']->name . ' – ' : __( 'Aktuelles', 'neurg-kreisverband' ) . ' – ' ) . $ov_archive['term']->name;
+        $og_url   = gk_ov_news_url( $ov_archive['term']->term_id, $ov_archive['category'] ? $ov_archive['category']->term_id : 0 );
+    } elseif ( is_singular() ) {
         global $post;
-        $og_title = get_the_title();
-        $og_url   = get_permalink();
-        $og_type  = is_singular( 'post' ) ? 'article' : 'website';
+        if ( $post instanceof WP_Post ) {
+            $og_title = get_the_title();
+            $og_url   = get_permalink();
+            $og_type  = is_singular( 'post' ) ? 'article' : 'website';
 
-        // Description from excerpt or content.
-        if ( has_excerpt( $post->ID ) ) {
-            $og_description = get_the_excerpt();
-        } else {
-            $og_description = wp_trim_words( strip_shortcodes( $post->post_content ), 30, '...' );
-        }
-
-        // Featured image with dimensions.
-        if ( has_post_thumbnail( $post->ID ) ) {
-            $img = wp_get_attachment_image_src( get_post_thumbnail_id( $post->ID ), 'large' );
-            if ( $img ) {
-                $og_image   = $img[0];
-                $og_image_w = $img[1];
-                $og_image_h = $img[2];
+            // Description from excerpt or content.
+            if ( has_excerpt( $post->ID ) ) {
+                $og_description = get_the_excerpt();
+            } else {
+                $og_description = wp_trim_words( strip_shortcodes( $post->post_content ), 30, '...' );
             }
-        }
 
-        // Fallback: custom logo or default theme image.
-        if ( ! $og_image ) {
-            $custom_logo_id = get_theme_mod( 'custom_logo' );
-            if ( $custom_logo_id ) {
-                $logo_img = wp_get_attachment_image_src( $custom_logo_id, 'full' );
-                if ( $logo_img ) {
-                    $og_image   = $logo_img[0];
-                    $og_image_w = $logo_img[1];
-                    $og_image_h = $logo_img[2];
+            // Featured image with dimensions.
+            if ( has_post_thumbnail( $post->ID ) ) {
+                $img = wp_get_attachment_image_src( get_post_thumbnail_id( $post->ID ), 'large' );
+                if ( $img ) {
+                    $og_image   = $img[0];
+                    $og_image_w = $img[1];
+                    $og_image_h = $img[2];
                 }
             }
-        }
-        if ( ! $og_image && defined( 'GK_IMAGE_DIR' ) && file_exists( get_template_directory() . '/lib/images/og-default.png' ) ) {
-            $og_image = GK_IMAGE_DIR . 'og-default.png';
+
+            // Fallback: custom logo or default theme image.
+            if ( ! $og_image ) {
+                $custom_logo_id = get_theme_mod( 'custom_logo' );
+                if ( $custom_logo_id ) {
+                    $logo_img = wp_get_attachment_image_src( $custom_logo_id, 'full' );
+                    if ( $logo_img ) {
+                        $og_image   = $logo_img[0];
+                        $og_image_w = $logo_img[1];
+                        $og_image_h = $logo_img[2];
+                    }
+                }
+            }
+            if ( ! $og_image && defined( 'GK_IMAGE_DIR' ) && file_exists( get_template_directory() . '/lib/images/og-default.png' ) ) {
+                $og_image = GK_IMAGE_DIR . 'og-default.png';
+            }
         }
     } elseif ( is_category() || is_tag() || is_tax() ) {
-        $term     = get_queried_object();
-        $og_title = $term->name;
-        $og_url   = get_term_link( $term );
-        if ( $term->description ) {
-            $og_description = $term->description;
+        $term = get_queried_object();
+        if ( $term instanceof WP_Term ) {
+            $og_title  = $term->name;
+            $term_link = get_term_link( $term );
+            if ( ! is_wp_error( $term_link ) ) {
+                $og_url = $term_link;
+            }
+            if ( $term->description ) {
+                $og_description = $term->description;
+            }
         }
     } elseif ( is_author() ) {
-        $author   = get_queried_object();
-        $og_title = $author->display_name;
-        $og_url   = get_author_posts_url( $author->ID );
+        $author = get_queried_object();
+        if ( $author instanceof WP_User ) {
+            $og_title = $author->display_name;
+            $og_url   = get_author_posts_url( $author->ID );
+        }
     } elseif ( is_post_type_archive() ) {
-        $og_title = post_type_archive_title( '', false );
-        $og_url   = get_post_type_archive_link( get_queried_object()->name );
+        $post_type_obj = get_queried_object();
+        $og_title      = post_type_archive_title( '', false );
+        if ( $post_type_obj && ! empty( $post_type_obj->name ) ) {
+            $archive_link = get_post_type_archive_link( $post_type_obj->name );
+            if ( $archive_link ) {
+                $og_url = $archive_link;
+            }
+        }
     }
 
     $og_description = wp_strip_all_tags( $og_description );
@@ -167,9 +192,10 @@ function gk_seo_meta_tags() {
     }
 
     // Canonical URL — all page types.
-    $canonical  = '';
-    $ov_archive = gk_ov_news_context();
-    if ( $ov_archive ) {
+    $canonical = '';
+    if ( $ov_subpage ) {
+        $canonical = gk_ov_subpage_url( $ov_subpage['term']->term_id, $ov_subpage['page'] );
+    } elseif ( $ov_archive ) {
         $canonical = gk_ov_news_url( $ov_archive['term']->term_id, $ov_archive['category'] ? $ov_archive['category']->term_id : 0 );
         $ov_page   = max( 1, (int) get_query_var( 'paged' ) );
         if ( $ov_page > 1 ) {
@@ -180,9 +206,15 @@ function gk_seo_meta_tags() {
     } elseif ( is_front_page() ) {
         $canonical = home_url( '/' );
     } elseif ( is_category() || is_tag() || is_tax() ) {
-        $canonical = get_term_link( get_queried_object() );
+        $queried_term = get_queried_object();
+        if ( $queried_term instanceof WP_Term ) {
+            $canonical = get_term_link( $queried_term );
+        }
     } elseif ( is_post_type_archive() ) {
-        $canonical = get_post_type_archive_link( get_queried_object()->name );
+        $post_type_obj = get_queried_object();
+        if ( $post_type_obj && ! empty( $post_type_obj->name ) ) {
+            $canonical = get_post_type_archive_link( $post_type_obj->name );
+        }
     } elseif ( is_author() ) {
         $canonical = get_author_posts_url( get_queried_object_id() );
     }
@@ -207,6 +239,18 @@ function gk_seo_meta_tags() {
 }
 add_action( 'wp_head', 'gk_seo_meta_tags', 1 );
 
+
+// ── JSON-LD Safe Output Helper ─────────────────────────────────────────────
+
+/**
+ * Output JSON-LD safely with HTML/script-tag escaping (prevents </script> breakout).
+ *
+ * @param array $schema Structured data payload.
+ */
+function gk_seo_output_jsonld( $schema ) {
+    // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON_HEX_TAG/AMP/APOS/QUOT safely escapes all script-breaking characters.
+    echo '<script type="application/ld+json">' . wp_json_encode( $schema, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT ) . "</script>\n";
+}
 
 // ── JSON-LD: Organization (front page) ─────────────────────────────────────
 
@@ -248,22 +292,25 @@ function gk_seo_jsonld_organization() {
         );
     }
 
-    // Social profiles.
-    $same_as = array();
-    if ( ! empty( $kv['social_facebook'] ) ) {
-		$same_as[] = $kv['social_facebook'];
-    }
-    if ( ! empty( $kv['social_instagram'] ) ) {
-		$same_as[] = 'https://instagram.com/' . $kv['social_instagram'];
-    }
-    if ( ! empty( $kv['social_mastodon'] ) ) {
-		$same_as[] = $kv['social_mastodon'];
-    }
-    if ( ! empty( $kv['social_youtube'] ) ) {
-		$same_as[] = $kv['social_youtube'];
-    }
-    if ( ! empty( $kv['social_bluesky'] ) ) {
-		$same_as[] = 'https://bsky.app/profile/' . $kv['social_bluesky'];
+    // Social profiles — normalized via gk_normalize_social_url().
+    $same_as        = array();
+    $social_mapping = array(
+        'social_facebook'  => 'facebook',
+        'social_instagram' => 'instagram',
+        'social_x'         => 'x',
+        'social_tiktok'    => 'tiktok',
+        'social_threads'   => 'threads',
+        'social_mastodon'  => 'mastodon',
+        'social_youtube'   => 'youtube',
+        'social_bluesky'   => 'bluesky',
+    );
+    foreach ( $social_mapping as $kv_key => $platform ) {
+        if ( ! empty( $kv[ $kv_key ] ) ) {
+            $normalized = function_exists( 'gk_normalize_social_url' ) ? gk_normalize_social_url( $platform, $kv[ $kv_key ] ) : esc_url_raw( $kv[ $kv_key ] );
+            if ( $normalized ) {
+                $same_as[] = $normalized;
+            }
+        }
     }
     if ( ! empty( $same_as ) ) {
 		$schema['sameAs'] = $same_as;
@@ -278,7 +325,7 @@ function gk_seo_jsonld_organization() {
         }
     }
 
-    echo '<script type="application/ld+json">' . wp_json_encode( $schema, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT ) . '</script>' . "\n";
+    gk_seo_output_jsonld( $schema );
 }
 add_action( 'wp_head', 'gk_seo_jsonld_organization', 2 );
 
@@ -312,7 +359,7 @@ function gk_seo_jsonld_website() {
         ),
     );
 
-    echo '<script type="application/ld+json">' . wp_json_encode( $schema, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT ) . '</script>' . "\n";
+    gk_seo_output_jsonld( $schema );
 }
 add_action( 'wp_head', 'gk_seo_jsonld_website', 2 );
 
@@ -384,7 +431,7 @@ function gk_seo_jsonld_article() {
         }
     }
 
-    echo '<script type="application/ld+json">' . wp_json_encode( $schema, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT ) . '</script>' . "\n";
+    gk_seo_output_jsonld( $schema );
 }
 add_action( 'wp_head', 'gk_seo_jsonld_article', 3 );
 
@@ -458,7 +505,7 @@ function gk_seo_jsonld_event() {
         );
     }
 
-    echo '<script type="application/ld+json">' . wp_json_encode( $schema, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT ) . '</script>' . "\n";
+    gk_seo_output_jsonld( $schema );
 }
 add_action( 'wp_head', 'gk_seo_jsonld_event', 3 );
 
@@ -519,7 +566,7 @@ function gk_seo_jsonld_person() {
         );
     }
 
-    echo '<script type="application/ld+json">' . wp_json_encode( $schema, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT ) . '</script>' . "\n";
+    gk_seo_output_jsonld( $schema );
 }
 add_action( 'wp_head', 'gk_seo_jsonld_person', 3 );
 
@@ -582,12 +629,20 @@ function gk_seo_jsonld_breadcrumbs() {
         );
 
     } elseif ( is_singular( 'gk_event' ) ) {
-        $items[] = array(
+        $events_archive_url = get_post_type_archive_link( 'gk_event' );
+        if ( ! $events_archive_url ) {
+            $termine_page       = get_page_by_path( 'termine', OBJECT, 'page' );
+            $events_archive_url = ( $termine_page && 'publish' === $termine_page->post_status ) ? get_permalink( $termine_page ) : home_url( '/termine/' );
+        }
+        $event_crumb = array(
             '@type'    => 'ListItem',
             'position' => $pos++,
             'name'     => 'Termine',
-            'item'     => get_post_type_archive_link( 'gk_event' ),
         );
+        if ( $events_archive_url ) {
+            $event_crumb['item'] = $events_archive_url;
+        }
+        $items[] = $event_crumb;
         $items[] = array(
             '@type'    => 'ListItem',
             'position' => $pos++,
@@ -671,7 +726,7 @@ function gk_seo_jsonld_breadcrumbs() {
         'itemListElement' => $items,
     );
 
-    echo '<script type="application/ld+json">' . wp_json_encode( $schema, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT ) . '</script>' . "\n";
+    gk_seo_output_jsonld( $schema );
 }
 add_action( 'wp_head', 'gk_seo_jsonld_breadcrumbs', 4 );
 
@@ -719,21 +774,12 @@ add_filter( 'wp_get_attachment_image_attributes', 'gk_seo_lazy_load_images', 10,
 // ── Resource Hints ─────────────────────────────────────────────────────────
 
 /**
- * Seo resource hints.
+ * Seo resource hints (kept as clean no-op hook for child themes; zero external CDN hints for DSGVO).
  *
  * @param array  $urls Resource hint URLs.
  * @param string $relation_type Resource hint relation.
  */
-function gk_seo_resource_hints( $urls, $relation_type ) {
-    if ( 'dns-prefetch' === $relation_type ) {
-        $urls[] = 'cdnjs.cloudflare.com';
-    }
-    if ( 'preconnect' === $relation_type ) {
-        $urls[] = array(
-            'href'        => 'https://cdnjs.cloudflare.com',
-            'crossorigin' => 'anonymous',
-        );
-    }
+function gk_seo_resource_hints( $urls, $relation_type ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Preserve hook signature.
     return $urls;
 }
 add_filter( 'wp_resource_hints', 'gk_seo_resource_hints', 10, 2 );

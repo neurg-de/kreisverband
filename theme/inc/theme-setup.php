@@ -70,14 +70,54 @@ function gk_enqueue_scripts() {
 		return;
     }
 
-    // Styles.
-    wp_enqueue_style( 'gk-fontawesome', 'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css', array(), '6.7.2' );
+    // Styles (100% self-hosted — zero external CDN requests for DSGVO compliance).
     wp_enqueue_style( 'gk-main', GK_URI . '/lib/css/main.css', array(), GK_VERSION );
+    $custom_font_css = gk_local_heading_font_css();
+    if ( $custom_font_css ) {
+        wp_add_inline_style( 'gk-main', $custom_font_css );
+    }
 
     // Scripts.
     wp_enqueue_script( 'jquery' );
     wp_enqueue_script( 'gk-scripts', GK_URI . '/lib/js/scripts.js', array( 'jquery' ), GK_VERSION, true );
     wp_enqueue_script( 'gk-responsive-tabs', GK_URI . '/lib/js/responsiveTabs.min.js', array( 'jquery' ), GK_VERSION, true );
+}
+
+/**
+ * Sanitize an optional locally-hosted heading font URL (same-origin only, DSGVO-safe).
+ *
+ * @param string $url Submitted font URL.
+ * @return string Local font URL or empty string.
+ */
+function gk_sanitize_local_font_url( $url ) {
+    $url = esc_url_raw( trim( (string) $url ) );
+    if ( '' === $url ) {
+        return '';
+    }
+    $site_host = wp_parse_url( home_url(), PHP_URL_HOST );
+    $font_host = wp_parse_url( $url, PHP_URL_HOST );
+    if ( ! $site_host || ! $font_host || strtolower( $site_host ) !== strtolower( $font_host ) ) {
+        return '';
+    }
+    $path = (string) wp_parse_url( $url, PHP_URL_PATH );
+    if ( ! preg_match( '/\.(woff2|woff)$/i', $path ) ) {
+        return '';
+    }
+    return $url;
+}
+
+/**
+ * Emit @font-face CSS if a local GrueneTypeNeue font file was configured in Customizer.
+ *
+ * @return string Inline CSS or empty string.
+ */
+function gk_local_heading_font_css() {
+    $url = gk_sanitize_local_font_url( get_theme_mod( 'gk_heading_font_url', '' ) );
+    if ( '' === $url ) {
+        return '';
+    }
+    $format = preg_match( '/\.woff2$/i', (string) wp_parse_url( $url, PHP_URL_PATH ) ) ? 'woff2' : 'woff';
+    return "@font-face{font-family:'GrueneType';src:url('" . esc_url( $url ) . "') format('" . $format . "');font-weight:100 900;font-style:normal;font-display:swap;}";
 }
 
 
@@ -141,6 +181,23 @@ function gk_theme_customizer( $wp_customize ) {
 			'description' => __( 'Automatischer Dark Mode basierend auf den Geräte-Einstellungen der Besucher.', 'neurg-kreisverband' ),
 			'section'     => 'gk_theme',
 			'type'        => 'checkbox',
+        )
+    );
+
+    $wp_customize->add_setting(
+        'gk_heading_font_url',
+        array(
+			'default'           => '',
+			'sanitize_callback' => 'gk_sanitize_local_font_url',
+        )
+    );
+    $wp_customize->add_control(
+        'gk_heading_font_url',
+        array(
+			'label'       => __( 'Lokale Überschriften-Schriftart (GrueneTypeNeue)', 'neurg-kreisverband' ),
+			'description' => __( 'Optional: Lade die lizenzierte GrueneTypeNeue (.woff2 oder .woff) auf den eigenen Server hoch und füge die lokale URL hier ein. Ohne Eintrag wird die eingebundene PT Sans verwendet – ohne externe Server-Anfragen (DSGVO-konform).', 'neurg-kreisverband' ),
+			'section'     => 'gk_theme',
+			'type'        => 'url',
         )
     );
 }
@@ -290,10 +347,20 @@ function gk_nav_mobile() {
  * @param string $zuordnung_slug KV or OV taxonomy slug.
  */
 function gk_nav_footer( $zuordnung_slug = '' ) {
-    // Try zuordnung-specific footer menu first, fall back to generic nav-footer.
+    // Walk ancestor chain (Self -> Parent -> ... -> Root) for a chapter footer menu, falling back to nav-footer.
     $location = 'nav-footer';
-    if ( $zuordnung_slug && has_nav_menu( 'nav-' . $zuordnung_slug . '-footer' ) ) {
-        $location = 'nav-' . $zuordnung_slug . '-footer';
+    if ( $zuordnung_slug ) {
+        $term  = get_term_by( 'slug', $zuordnung_slug, 'gk_zuordnung' );
+        $chain = ( $term && ! is_wp_error( $term ) && function_exists( 'gk_get_node_ancestors' ) )
+            ? gk_get_node_ancestors( $term->term_id, true )
+            : ( $term && ! is_wp_error( $term ) ? array( $term ) : array() );
+        foreach ( $chain as $node ) {
+            $candidate = 'nav-' . $node->slug . '-footer';
+            if ( has_nav_menu( $candidate ) ) {
+                $location = $candidate;
+                break;
+            }
+        }
     }
     wp_nav_menu(
         array(
@@ -363,10 +430,11 @@ add_filter( 'get_search_form', 'gk_search_form' );
  * Search form.
  */
 function gk_search_form() {
+    $input_id = wp_unique_id( 'gk-search-' );
     return '<section class="suche"><form role="search" method="get" class="searchform" action="' . esc_url( home_url( '/' ) ) . '">'
-        . '<label for="gk-search" class="screen-reader-text">Suche</label>'
-        . '<input type="text" name="s" id="gk-search" class="seachphrase" value="' . get_search_query() . '" placeholder="Suchbegriff eingeben ..." />'
-        . '<button type="submit" class="button-submit"><span class="fa fa-search"></span> <span class="text">Suchen</span></button>'
+        . '<label for="' . esc_attr( $input_id ) . '" class="screen-reader-text">' . esc_html__( 'Suche', 'neurg-kreisverband' ) . '</label>'
+        . '<input type="search" name="s" id="' . esc_attr( $input_id ) . '" class="seachphrase" value="' . esc_attr( get_search_query() ) . '" placeholder="' . esc_attr__( 'Suchbegriff eingeben …', 'neurg-kreisverband' ) . '" />'
+        . '<button type="submit" class="button-submit gk-btn gk-btn--primary">' . gk_icon( 'search' ) . ' <span class="text">' . esc_html__( 'Suchen', 'neurg-kreisverband' ) . '</span></button>'
         . '</form></section>';
 }
 
@@ -394,8 +462,10 @@ add_filter( 'image_size_names_choose', 'gk_image_sizes_choose' );
 function gk_image_sizes_choose( $sizes ) {
     global $_wp_additional_image_sizes;
     $custom = array();
-    foreach ( $_wp_additional_image_sizes as $key => $value ) {
-        $custom[ $key ] = ucwords( str_replace( '-', ' ', $key ) );
+    if ( is_array( $_wp_additional_image_sizes ) ) {
+        foreach ( $_wp_additional_image_sizes as $key => $value ) {
+            $custom[ $key ] = ucwords( str_replace( '-', ' ', $key ) );
+        }
     }
     return array_merge( $custom, $sizes );
 }
@@ -404,7 +474,21 @@ function gk_image_sizes_choose( $sizes ) {
 // Social share is now in inc/social-share.php.
 
 
-// ── Excerpt ──────────────────────────────────────────────────────────────────
+// ── Pagination & Excerpt ─────────────────────────────────────────────────────
+
+/**
+ * Accessible archive/blog/search pagination helper.
+ */
+function gk_page_navi() {
+	the_posts_pagination(
+		array(
+			'mid_size'           => 2,
+			'prev_text'          => '&laquo; ' . esc_html__( 'Zurück', 'neurg-kreisverband' ),
+			'next_text'          => esc_html__( 'Weiter', 'neurg-kreisverband' ) . ' &raquo;',
+			'screen_reader_text' => esc_html__( 'Beitragsnavigation', 'neurg-kreisverband' ),
+		)
+	);
+}
 
 add_filter( 'excerpt_more', 'gk_excerpt_more' );
 /**

@@ -225,7 +225,7 @@
 						breakIndex = items.length - 1;
 					}
 
-					// Move overflowing items to dropdown.
+					// Move overflowing items to dropdown (preserve submenus so nested pages stay reachable).
 					moreLi.style.display = '';
 					var itemsCount       = items.length;
 					for (var i = breakIndex; i < itemsCount; i++) {
@@ -233,12 +233,6 @@
 						var clone = items[i].cloneNode( true );
 						clone.classList.remove( 'gk-nav-hidden' );
 						clone.removeAttribute( 'id' );
-						// Flatten: only keep the top-level link, drop submenus.
-						var submenus      = clone.querySelectorAll( 'ul' );
-						var submenusCount = submenus.length;
-						for (var j = 0; j < submenusCount; j++) {
-							submenus[j].remove();
-						}
 						moreUl.appendChild( clone );
 					}
 				}
@@ -359,15 +353,16 @@
     // ── Desktop Search Toggle ──────────────────────────────────────────────
 
     var $searchPanel   = $( '.search-desktop' );
-    var $searchToggles = $( 'li.suche > a' ).attr( { 'aria-expanded': 'false', 'aria-controls': 'suche' } );
     var $searchTrigger = null;
-    $searchToggles.on(
+    $( 'li.suche > a' ).attr( { 'aria-expanded': 'false', 'aria-controls': 'suche' } );
+    $( document ).on(
         'click',
+        'li.suche > a',
         function (e) {
 			e.preventDefault();
 			$searchPanel.toggleClass( 'is-open' );
 			var open = $searchPanel.hasClass( 'is-open' );
-			$searchToggles.attr( 'aria-expanded', open ? 'true' : 'false' );
+			$( 'li.suche > a' ).attr( 'aria-expanded', open ? 'true' : 'false' );
 			if (open) {
 				$searchTrigger = $( this );
 				$searchPanel.find( '.seachphrase' ).focus();
@@ -377,7 +372,7 @@
 
     function closeSearchPanel() {
         $searchPanel.removeClass( 'is-open' );
-        $searchToggles.attr( 'aria-expanded', 'false' );
+        $( 'li.suche > a' ).attr( 'aria-expanded', 'false' );
         if ($searchTrigger) {
             $searchTrigger.focus();
         }
@@ -421,14 +416,13 @@
 
     // ── Lightbox for images ─────────────────────────────────────────────────
 
-    // Auto-detect linked images in content and add lightbox behavior.
+    // Auto-detect linked images in content and add accessible lightbox behavior.
     var $lightboxLinks = $( '.entry-content a[href$=".jpg"], .entry-content a[href$=".jpeg"], .entry-content a[href$=".png"], .entry-content a[href$=".gif"], .entry-content a[href$=".webp"]' );
 
     if ($lightboxLinks.length) {
-        // Create lightbox overlay.
         var $overlay = $(
-            '<div class="gk-lightbox-overlay" style="display:none">' +
-            '<button class="gk-lightbox-close" aria-label="Schließen">&times;</button>' +
+            '<div class="gk-lightbox-overlay" role="dialog" aria-modal="true" aria-label="Bildansicht" style="display:none">' +
+            '<button type="button" class="gk-lightbox-close" aria-label="Bildansicht schließen">&times;</button>' +
             '<img class="gk-lightbox-img" src="" alt="" />' +
             '<p class="gk-lightbox-caption"></p>' +
             '</div>'
@@ -436,16 +430,33 @@
 
         var $lbImg     = $overlay.find( '.gk-lightbox-img' );
         var $lbCaption = $overlay.find( '.gk-lightbox-caption' );
+        var $lbClose   = $overlay.find( '.gk-lightbox-close' );
+        var $lbTrigger = null;
+
+        function closeLightbox() {
+            $overlay.fadeOut( reduceMotion ? 0 : 200 );
+            $body.css( 'overflow', '' );
+            if ($lbTrigger) {
+                $lbTrigger.focus();
+                $lbTrigger = null;
+            }
+        }
 
         $lightboxLinks.on(
             'click',
             function (e) {
 				e.preventDefault();
-				var href  = $( this ).attr( 'href' );
-				var title = $( this ).find( 'img' ).attr( 'alt' ) || $( this ).attr( 'title' ) || '';
-				$lbImg.attr( 'src', href );
+				$lbTrigger = $( this );
+				var href   = $( this ).attr( 'href' );
+				var title  = $( this ).find( 'img' ).attr( 'alt' ) || $( this ).attr( 'title' ) || '';
+				$lbImg.attr( 'src', href ).attr( 'alt', title );
 				$lbCaption.text( title );
-				$overlay.fadeIn( 200 );
+				$overlay.fadeIn(
+                    reduceMotion ? 0 : 200,
+                    function () {
+						$lbClose.focus();
+					}
+                );
 				$body.css( 'overflow', 'hidden' );
 			}
         );
@@ -454,8 +465,7 @@
             'click',
             function (e) {
 				if (e.target === this || $( e.target ).hasClass( 'gk-lightbox-close' )) {
-					$overlay.fadeOut( 200 );
-					$body.css( 'overflow', '' );
+					closeLightbox();
 				}
 			}
         );
@@ -463,33 +473,92 @@
         $( document ).on(
             'keydown',
             function (e) {
-				if (e.key === 'Escape' && $overlay.is( ':visible' )) {
-					$overlay.fadeOut( 200 );
-					$body.css( 'overflow', '' );
+				if ( ! $overlay.is( ':visible' )) {
+					return;
+				}
+				if (e.key === 'Escape') {
+					e.preventDefault();
+					closeLightbox();
+				} else if (e.key === 'Tab') {
+					e.preventDefault();
+					$lbClose.focus();
 				}
 			}
         );
     }
 
-    // ── Kreiskarte: Label Hover Sync ───────────────────────────────────────
+    // ── Kreiskarte: Label Hover Sync (multi-map safe) ───────────────────────
     // Polygon and label are in different SVG groups, so CSS :hover siblings
-    // don't work. Sync via JS: highlight label when polygon is hovered.
+    // don't work. Sync via JS scoped to the nearest .gk-map-svg container.
 
-    $( '#kreiskarte-municipalities a[data-ov-slug]' )
+    $( document )
         .on(
             'mouseenter focusin',
+            '.gk-map-svg .gk-map-municipalities a[data-ov-slug]',
             function () {
-				var slug = $( this ).data( 'ov-slug' );
-				$( '#kreiskarte-labels text[data-slug="' + slug + '"]' ).addClass( 'kk-label--hover' );
+				var slug = $( this ).attr( 'data-ov-slug' );
+				$( this ).closest( '.gk-map-svg' ).find( '.gk-map-labels text[data-slug="' + slug + '"]' ).addClass( 'kk-label--hover' );
 			}
         )
         .on(
             'mouseleave focusout',
+            '.gk-map-svg .gk-map-municipalities a[data-ov-slug]',
             function () {
-				var slug = $( this ).data( 'ov-slug' );
-				$( '#kreiskarte-labels text[data-slug="' + slug + '"]' ).removeClass( 'kk-label--hover' );
+				var slug = $( this ).attr( 'data-ov-slug' );
+				$( this ).closest( '.gk-map-svg' ).find( '.gk-map-labels text[data-slug="' + slug + '"]' ).removeClass( 'kk-label--hover' );
 			}
         );
+
+    // ── Social Share: Copy-Link Button ──────────────────────────────────────
+
+    $( document ).on(
+        'click',
+        '.share-copy',
+        function () {
+            var btn       = this;
+            var url       = btn.getAttribute( 'data-copy-url' ) || window.location.href;
+            var labelEl   = btn.querySelector( '.share-copy__label' );
+            var origLabel = labelEl ? labelEl.textContent : '';
+            var onSuccess = function () {
+                btn.classList.add( 'is-copied' );
+                if (labelEl) {
+                    labelEl.textContent = 'Link kopiert!';
+                }
+                setTimeout(
+                    function () {
+                        btn.classList.remove( 'is-copied' );
+                        if (labelEl) {
+                                labelEl.textContent = origLabel;
+                        }
+                    },
+                    2500
+                );
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText( url ).then( onSuccess ).catch( function () {} );
+            } else {
+                var ta   = document.createElement( 'textarea' );
+                ta.value = url;
+                ta.setAttribute( 'readonly', '' );
+                ta.style.position = 'fixed';
+                ta.style.left     = '-9999px';
+                document.body.appendChild( ta );
+                ta.select();
+                try {
+                    document.execCommand( 'copy' );
+                    onSuccess();
+                } catch (err) {
+				}
+                document.body.removeChild( ta );
+            }
+        }
+    );
+
+    // ── Mobile Subpage Nav: collapse <details> by default on narrow screens ─
+
+    if (window.innerWidth < 768) {
+        $( '.subpage__nav-details' ).removeAttr( 'open' );
+    }
 
     // ── Responsive Tabs ─────────────────────────────────────────────────────
 
@@ -567,43 +636,20 @@
 
     $( '.kreiskarte-responsive' ).each(
         function () {
-			var $kr        = $( this );
-			var $search    = $kr.find( '.gk-ov-search' );
-			var $chips     = $kr.find( '.gk-ov-chip' );
-			var $noResult  = $kr.find( '.gk-ov-no-results' );
-			var $toggle    = $kr.find( '.gk-ov-toggle' );
-			var $listView  = $kr.find( '.gk-ov-list-view' );
-			var $mapView   = $kr.find( '.gk-ov-map-view' );
-			var $sheet     = $kr.find( '.gk-ov-sheet' );
-			var showingMap = false;
+			var $kr              = $( this );
+			var $search          = $kr.find( '.gk-ov-search' );
+			var $chips           = $kr.find( '.gk-ov-chip' );
+			var $noResult        = $kr.find( '.gk-ov-no-results' );
+			var $toggle          = $kr.find( '.gk-ov-toggle' );
+			var $sheet           = $kr.find( '.gk-ov-sheet' );
+			var hasMap           = $kr.attr( 'data-has-map' ) === '1';
+			var isDesktopInit    = hasMap && window.innerWidth >= 768;
+			var showingMap       = isDesktopInit;
+			var wasMapBeforeFind = isDesktopInit;
 
-			// Search filter.
-			$search.on(
-                'input',
-                function () {
-                    var q       = this.value.toLowerCase().trim();
-                    var visible = 0;
-                    $chips.each(
-                        function () {
-                            var name  = $( this ).attr( 'data-ov-name' ).toLowerCase();
-                            var match = ! q || name.indexOf( q ) !== -1;
-                            $( this ).toggle( match );
-                            if (match) {
-                                visible++;
-                            }
-                        }
-                    );
-                    $noResult.prop( 'hidden', visible > 0 );
-
-                    // If user is searching, make sure list view is visible.
-                    if (q && showingMap) {
-                        toggleView( false );
-                    }
-                }
-			);
-
-			// Map / List toggle.
+			// Sync initial map/list state with viewport so toolbar & search work on desktop AND mobile.
 			function toggleView(toMap) {
+				toMap      = hasMap && Boolean( toMap );
 				showingMap = toMap;
 				$toggle.attr( 'aria-pressed', toMap ? 'true' : 'false' );
 				$toggle.find( '.gk-ov-toggle__label' ).text(
@@ -612,9 +658,44 @@
 				$kr.toggleClass( 'gk-ov--map-active', toMap );
 			}
 
+			toggleView( showingMap );
+
+			// Cross-level search filter (reveals deeper descendant chapters while typing).
+			$search.on(
+                'input',
+                function () {
+                    var q       = this.value.toLowerCase().trim();
+                    var visible = 0;
+                    $chips.each(
+                        function () {
+                            var $chip        = $( this );
+                            var isDescendant = $chip.attr( 'data-descendant' ) === '1';
+                            var name         = ( $chip.attr( 'data-ov-name' ) || '' ).toLowerCase();
+                            var match        = q ? name.indexOf( q ) !== -1 : ! isDescendant;
+                            $chip.prop( 'hidden', ! match );
+                            $chip.toggle( match );
+                            if (match) {
+                                visible++;
+                            }
+                        }
+                    );
+                    $noResult.prop( 'hidden', visible > 0 );
+
+                    if (q) {
+                        if (showingMap) {
+                            wasMapBeforeFind = true;
+                            toggleView( false );
+                        }
+                    } else if (wasMapBeforeFind && ! showingMap) {
+                        toggleView( true );
+                    }
+                }
+			);
+
 			$toggle.on(
                 'click',
                 function () {
+                    wasMapBeforeFind = ! showingMap;
                     toggleView( ! showingMap );
                 }
 			);

@@ -96,8 +96,8 @@ function gk_register_zuordnung_taxonomy() {
         'singular_name'     => _x( 'Zuordnung', 'taxonomy singular name', 'neurg-kreisverband' ),
         'search_items'      => __( 'Zuordnung suchen', 'neurg-kreisverband' ),
         'all_items'         => __( 'Alle Zuordnungen', 'neurg-kreisverband' ),
-        'parent_item'       => null,
-        'parent_item_colon' => null,
+        'parent_item'       => __( 'Übergeordnete Gliederung', 'neurg-kreisverband' ),
+        'parent_item_colon' => __( 'Übergeordnete Gliederung:', 'neurg-kreisverband' ),
         'edit_item'         => __( 'Zuordnung bearbeiten', 'neurg-kreisverband' ),
         'update_item'       => __( 'Zuordnung aktualisieren', 'neurg-kreisverband' ),
         'add_new_item'      => __( 'Zuordnung hinzufuegen', 'neurg-kreisverband' ),
@@ -205,12 +205,6 @@ add_action( 'add_meta_boxes', 'gk_zuordnung_meta_box' );
  * @param WP_Post $post Content object.
  */
 function gk_zuordnung_meta_box_cb( $post ) {
-    $terms      = get_terms(
-        array(
-			'taxonomy'   => 'gk_zuordnung',
-			'hide_empty' => false,
-        )
-    );
     $current    = wp_get_object_terms( $post->ID, 'gk_zuordnung', array( 'fields' => 'ids' ) );
     $current_id = ! empty( $current ) ? (int) $current[0] : 0;
 
@@ -218,13 +212,38 @@ function gk_zuordnung_meta_box_cb( $post ) {
 
     echo '<select name="gk_zuordnung_select" style="width:100%;max-width:100%;box-sizing:border-box">';
     echo '<option value="">' . esc_html__( '— Bitte wählen —', 'neurg-kreisverband' ) . '</option>';
-    foreach ( gk_terms_for_content( $terms, $post->post_type ) as $term ) {
-        printf(
-            '<option value="%d"%s>%s</option>',
-            absint( $term->term_id ),
-            selected( $current_id, $term->term_id, false ),
-            esc_html( $term->name )
+    if ( function_exists( 'gk_get_flat_node_tree' ) ) {
+        $nodes = gk_get_flat_node_tree(
+            0,
+            array(
+                'include_root'       => true,
+                'include_event_only' => 'gk_event' === $post->post_type,
+            )
         );
+        foreach ( $nodes as $node ) {
+            $term = $node['term'];
+            printf(
+                '<option value="%d"%s>%s</option>',
+                absint( $term->term_id ),
+                selected( $current_id, $term->term_id, false ),
+                esc_html( $node['indent'] . $term->name )
+            );
+        }
+    } else {
+        $terms = get_terms(
+            array(
+                'taxonomy'   => 'gk_zuordnung',
+                'hide_empty' => false,
+            )
+        );
+        foreach ( gk_terms_for_content( $terms, $post->post_type ) as $term ) {
+            printf(
+                '<option value="%d"%s>%s</option>',
+                absint( $term->term_id ),
+                selected( $current_id, $term->term_id, false ),
+                esc_html( $term->name )
+            );
+        }
     }
     echo '</select>';
 }

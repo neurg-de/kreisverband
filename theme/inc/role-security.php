@@ -27,9 +27,19 @@ function gk_is_restricted_editor( $user = null ) {
 /**
  * Null means all scopes; zero means a missing/invalid assignment (fail closed).
  *
+ * For multi-scope / subtree users, returns the primary (first) allowed term ID;
+ * use gk_user_allowed_term_ids() for the full allowed set.
+ *
  * @param WP_User|null $user User to inspect, or the current user.
  */
 function gk_user_scope( $user = null ) {
+    if ( function_exists( 'gk_user_allowed_term_ids' ) ) {
+        $allowed = gk_user_allowed_term_ids( $user );
+        if ( null === $allowed ) {
+            return null;
+        }
+        return ! empty( $allowed ) ? (int) $allowed[0] : 0;
+    }
     $user = $user ? $user : wp_get_current_user();
     if ( ! gk_is_restricted_editor( $user ) || in_array( 'gk_kvautor_ov', $user->roles, true ) ) {
         return null;
@@ -61,8 +71,16 @@ function gk_object_scope_ids( $post_id ) {
  * @param WP_User|null $user User to inspect, or the current user.
  */
 function gk_object_in_scope( $post_id, $user = null ) {
-    $scope = gk_user_scope( $user );
-    return null === $scope || ( $scope && array( $scope ) === gk_object_scope_ids( $post_id ) );
+    $allowed = function_exists( 'gk_user_allowed_term_ids' ) ? gk_user_allowed_term_ids( $user ) : null;
+    if ( null === $allowed ) {
+        $scope = gk_user_scope( $user );
+        return null === $scope || ( $scope && array( $scope ) === gk_object_scope_ids( $post_id ) );
+    }
+    if ( empty( $allowed ) ) {
+        return false;
+    }
+    $ids = gk_object_scope_ids( $post_id );
+    return 1 === count( $ids ) && in_array( (int) $ids[0], $allowed, true );
 }
 
 /** Upgrade role capabilities without changing any user's role. */
@@ -70,6 +88,9 @@ function gk_upgrade_editorial_roles() {
     gk_register_roles();
     foreach ( gk_editorial_roles() as $name ) {
         $role = get_role( $name );
+        if ( ! $role ) {
+            continue;
+        }
         $role->add_cap( 'upload_files' );
         $role->add_cap( 'delete_published_posts' );
         $role->remove_cap( 'edit_theme_options' );
@@ -111,7 +132,17 @@ function gk_scope_meta_cap( $caps, $cap, $user_id, $args ) {
     if ( 'revision' === $post->post_type ) {
         $post = get_post( $post->post_parent );
     }
-    if ( ! $post || ! in_array( $post->post_type, gk_scoped_post_types(), true ) ) {
+    if ( ! $post ) {
+        return $caps;
+    }
+    // Block restricted editors from tampering with global synced patterns (wp_block) or templates.
+    if ( in_array( $post->post_type, array( 'wp_block', 'wp_template', 'wp_template_part', 'wp_navigation' ), true ) ) {
+        if ( 'read_post' === $cap && 'publish' === $post->post_status ) {
+            return $caps;
+        }
+        return array( 'do_not_allow' );
+    }
+    if ( ! in_array( $post->post_type, gk_scoped_post_types(), true ) ) {
         return $caps;
     }
     // Only publicly viewable, non-password-protected content bypasses editorial scope.
@@ -216,8 +247,8 @@ function gk_validate_editorial_rest( $prepared, $request ) {
     if ( is_wp_error( $prepared ) ) {
         return $prepared;
     }
-    $scope = gk_user_scope();
-    $terms = $request->get_param( 'gk_zuordnung' );
+    $allowed = function_exists( 'gk_user_allowed_term_ids' ) ? gk_user_allowed_term_ids() : ( null === gk_user_scope() ? null : ( gk_user_scope() ? array( gk_user_scope() ) : array() ) );
+    $terms   = $request->get_param( 'gk_zuordnung' );
     if ( ! preg_match( '#^/wp/v2/gk_event(?:/|$)#', $request->get_route() ) ) {
         foreach ( (array) $terms as $term_id ) {
             if ( gk_is_event_only_term( (int) $term_id ) ) {
@@ -225,7 +256,8 @@ function gk_validate_editorial_rest( $prepared, $request ) {
             }
         }
     }
-    if ( 0 === $scope || ( null !== $terms && ( 1 !== count( (array) $terms ) || ( null !== $scope && array( $scope ) !== array_map( 'intval', (array) $terms ) ) ) ) ) {
+    $term_ids = null !== $terms ? array_map( 'intval', (array) $terms ) : null;
+    if ( array() === $allowed || ( null !== $term_ids && ( 1 !== count( $term_ids ) || ( null !== $allowed && ! in_array( $term_ids[0], $allowed, true ) ) ) ) ) {
         return new WP_Error( 'gk_scope_forbidden', __( 'Bitte nur den eigenen Zuständigkeitsbereich wählen.', 'neurg-kreisverband' ), array( 'status' => 403 ) );
     }
     $image = (int) $request->get_param( 'featured_media' );
@@ -258,3 +290,86 @@ function gk_rest_safe_delete( $result, $server, $request ) {
     return $result;
 }
 add_filter( 'rest_pre_dispatch', 'gk_rest_safe_delete', 10, 3 );
+
+/**
+ * Enforce post_parent scoping on ALL save paths (Classic Editor, Quick Edit, REST, programmatic).
+ *
+ * Prevents a restricted editor from attaching a page under another chapter's homepage
+ * to hijack /termine/, /mitmachen/, or /rubrik/ routes.
+ *
+ * @param array $data    Slashed, sanitized post data.
+ * @param array $postarr Raw post array including ID.
+ * @return array
+ */
+function gk_enforce_post_parent_scope( $data, $postarr ) {
+    if ( ! gk_is_restricted_editor() ) {
+        return $data;
+    }
+    $post_type = $data['post_type'] ?? '';
+    if ( ! in_array( $post_type, gk_scoped_post_types(), true ) ) {
+        return $data;
+    }
+    $new_parent = isset( $data['post_parent'] ) ? (int) $data['post_parent'] : 0;
+    if ( ! $new_parent ) {
+        return $data;
+    }
+    if ( gk_object_in_scope( $new_parent ) ) {
+        return $data;
+    }
+    // Preserve an existing parent if already saved, otherwise clear the forged parent.
+    $post_id             = isset( $postarr['ID'] ) ? (int) $postarr['ID'] : 0;
+    $existing            = $post_id ? get_post( $post_id ) : null;
+    $data['post_parent'] = ( $existing && (int) $existing->post_parent === $new_parent ) ? $new_parent : 0;
+    return $data;
+}
+add_filter( 'wp_insert_post_data', 'gk_enforce_post_parent_scope', 20, 2 );
+
+/**
+ * Scope page parent dropdowns in Page Attributes and Quick Edit for restricted editors.
+ *
+ * @param array $dropdown_args wp_dropdown_pages() arguments.
+ * @return array
+ */
+function gk_scope_parent_page_dropdown( $dropdown_args ) {
+    $allowed = function_exists( 'gk_user_allowed_term_ids' ) ? gk_user_allowed_term_ids() : null;
+    if ( null === $allowed ) {
+        return $dropdown_args;
+    }
+    $allowed_pages = get_posts(
+        array(
+            'post_type'      => $dropdown_args['post_type'] ?? 'page',
+            'post_status'    => array( 'publish', 'draft', 'pending', 'private', 'future' ),
+            // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- Bounded parent-page dropdown scope for a single chapter.
+            'posts_per_page' => 200,
+            'fields'         => 'ids',
+            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- Enforces editorial scope on parent-page selection.
+            'tax_query'      => array(
+                array(
+                    'taxonomy'         => 'gk_zuordnung',
+                    'field'            => 'term_id',
+                    'terms'            => ! empty( $allowed ) ? $allowed : array( -1 ),
+                    'include_children' => false,
+                ),
+            ),
+        )
+    );
+    $dropdown_args['include'] = ! empty( $allowed_pages ) ? $allowed_pages : array( -1 );
+    return $dropdown_args;
+}
+add_filter( 'page_attributes_dropdown_pages_args', 'gk_scope_parent_page_dropdown' );
+add_filter( 'quick_edit_dropdown_pages_args', 'gk_scope_parent_page_dropdown' );
+
+/**
+ * Hide Quick Edit taxonomy UI for gk_zuordnung from restricted editors.
+ *
+ * @param bool   $show_in_quick_edit Whether to display taxonomy in Quick Edit.
+ * @param string $taxonomy_name      Taxonomy name.
+ * @return bool
+ */
+function gk_hide_quick_edit_zuordnung( $show_in_quick_edit, $taxonomy_name ) {
+    if ( 'gk_zuordnung' === $taxonomy_name && gk_is_restricted_editor() ) {
+        return false;
+    }
+    return $show_in_quick_edit;
+}
+add_filter( 'quick_edit_show_taxonomy', 'gk_hide_quick_edit_zuordnung', 10, 2 );

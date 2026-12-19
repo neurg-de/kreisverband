@@ -93,9 +93,7 @@
 
         try {
             const url = `${NOMINATIM}?q=${encodeURIComponent(q)}&format=json&countrycodes=de&limit=8&accept-language=de`;
-            const resp = await fetch(url, {
-                headers: { 'User-Agent': 'GrueneKreisverbandTheme/1.0' }
-            });
+            const resp = await fetch(url);
             if (!resp.ok) throw new Error(`Nominatim HTTP ${resp.status}`);
             const data = await resp.json();
             console.log('[Kreiskarte] Nominatim: %d Treffer', data.length);
@@ -121,21 +119,29 @@
         }
 
         el.innerHTML = '<ul class="gk-result-list">' +
-            items.map(r => `
+            items.map(r => {
+                const osmId = parseInt(r.osm_id, 10);
+                if (!Number.isFinite(osmId) || osmId <= 0) return '';
+                return `
                 <li>
                     <button type="button" class="button gk-select-kreis"
-                            data-osm-id="${r.osm_id}"
+                            data-osm-id="${esc(osmId)}"
                             data-name="${esc(r.display_name)}"
                             data-reload="${isReload ? '1' : '0'}">
                         ${esc(r.display_name)}
                     </button>
                 </li>
-            `).join('') +
+            `;
+            }).join('') +
             '</ul>';
 
         el.querySelectorAll('.gk-select-kreis').forEach(btn => {
             btn.addEventListener('click', () => {
-                loadKreis(btn.dataset.osmId, btn.dataset.name, btn.dataset.reload === '1');
+                const reload = btn.dataset.reload === '1';
+                if (reload && !window.confirm('Die aktuelle Karte wird durch die neu geladene Karte ersetzt. Vorhandene Zuordnungen gleicher Gebiete bleiben erhalten. Fortfahren?')) {
+                    return;
+                }
+                loadKreis(btn.dataset.osmId, btn.dataset.name, reload);
             });
         });
     }
@@ -261,6 +267,7 @@
             body: new URLSearchParams({
                 action: 'gk_save_kreiskarte',
                 nonce: gkKreiskarte.nonce,
+                term_id: String(gkKreiskarte.termId || 0),
                 kreiskarte_data: JSON.stringify(data),
             }),
         });
@@ -387,17 +394,20 @@
         linkInput.setAttribute('aria-invalid', invalidLink ? 'true' : 'false');
         const saved = savedMappings[slug];
         const dirty = saved && (saved.type !== m.type || saved.ovSlug !== m.ovSlug || saved.link !== m.link || saved.eventsEnabled !== m.eventsEnabled);
+        const eventsHref = assignedOV ? safeHref(assignedOV.eventsUrl) : '';
+        const editHref = assignedOV ? safeHref(assignedOV.editUrl) : '';
         row.querySelector('.gk-events-status').innerHTML = m.eventsEnabled && !exists
             ? 'Beim Speichern: Zuordnung nur für Termine anlegen.'
-            : (assignedOV ? `${assignedOV.eventOnly ? 'Nur Termine · ' : ''}<a href="${esc(assignedOV.eventsUrl)}">Termine verwalten</a>${assignedOV.eventOnly ? `<br><a href="${esc(assignedOV.editUrl)}">Verwendung ändern</a>` : ''}` : 'Keine Terminzuordnung vorhanden.');
+            : (assignedOV ? `${assignedOV.eventOnly ? 'Nur Termine · ' : ''}${eventsHref ? `<a href="${esc(eventsHref)}">Termine verwalten</a>` : 'Termine verwalten'}${assignedOV.eventOnly && editHref ? `<br><a href="${esc(editHref)}">Verwendung ändern</a>` : ''}` : 'Keine Terminzuordnung vorhanden.');
         const target = liveTargets[slug];
         let html = '';
         if (dirty) html += '<span class="gk-badge gk-badge--warn">Noch nicht gespeichert</span><br><small>Derzeit öffentlich:</small><br>';
         if (missingOV) html += '<span class="gk-link-error">Zugeordnete Untergliederung fehlt. Bitte neu auswählen.</span><br>';
         if (invalidLink) html += '<span class="gk-link-error">Gültige externe URL eingeben.</span><br>';
         if (target) {
-            html += `<span class="gk-badge ${target.url ? 'gk-badge--ok' : 'gk-badge--muted'}">${esc(target.kind)}</span>`;
-            if (target.url) html += `<br><a href="${esc(target.url)}" target="_blank" rel="noopener noreferrer">${esc(target.url)}</a>`;
+            const targetHref = safeHref(target.url);
+            html += `<span class="gk-badge ${targetHref ? 'gk-badge--ok' : 'gk-badge--muted'}">${esc(target.kind)}</span>`;
+            if (targetHref) html += `<br><a href="${esc(targetHref)}" target="_blank" rel="noopener noreferrer">${esc(targetHref)}</a>`;
         } else {
             html += '<span class="gk-badge gk-badge--warn">Ziel konnte nicht geladen werden</span>';
         }
@@ -453,6 +463,7 @@
                 body: new URLSearchParams({
                     action: 'gk_update_kreiskarte_mappings',
                     nonce: gkKreiskarte.nonce,
+                    term_id: String(gkKreiskarte.termId || 0),
                     mappings: JSON.stringify(mappings),
                 }),
             });
@@ -516,6 +527,7 @@
                 body: new URLSearchParams({
                     action: 'gk_update_kreiskarte_mappings',
                     nonce: gkKreiskarte.nonce,
+                    term_id: String(gkKreiskarte.termId || 0),
                     mappings: JSON.stringify(mappings),
                 }),
             });
@@ -528,6 +540,7 @@
                 body: new URLSearchParams({
                     action: 'gk_create_ortsverbaende',
                     nonce: gkKreiskarte.nonce,
+                    term_id: String(gkKreiskarte.termId || 0),
                     municipalities: JSON.stringify(toCreate),
                 }),
             });
@@ -566,6 +579,7 @@
                 body: new URLSearchParams({
                     action: 'gk_get_ortsverbaende',
                     nonce: gkKreiskarte.nonce,
+                    term_id: String(gkKreiskarte.termId || 0),
                 }),
             });
             const result = await resp.json();
@@ -607,8 +621,40 @@
         throw new Error('Die Kartendienste sind zurzeit nicht erreichbar. Bitte später erneut versuchen. ' + (lastError?.message || ''));
     }
 
+    function safeSvgPath(value) {
+        const s = String(value ?? '').trim();
+        return /^[MmLlHhVvCcSsQqTtAaZz0-9.,\s+\-eE]*$/.test(s) ? s : '';
+    }
+
+    function safeSvgPoints(value) {
+        const s = String(value ?? '').trim();
+        return /^[0-9.,\s+\-eE]*$/.test(s) ? s : '';
+    }
+
+    function safeSvgViewBox(value) {
+        const s = String(value ?? '').trim();
+        return /^-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){3}$/.test(s) ? s : '0 0 400 400';
+    }
+
+    function safeSvgTransform(value) {
+        const s = String(value ?? '').trim();
+        return /^(?:(?:translate|matrix|scale|rotate)\(\s*[0-9.,\s+\-eE]+\)\s*)+$/.test(s) ? s : '';
+    }
+
+    function safeHref(value) {
+        const s = String(value ?? '').trim();
+        if (!s) return '';
+        if (s.startsWith('/') && !s.startsWith('//')) return s;
+        try {
+            const parsed = new URL(s, window.location.origin);
+            return ['http:', 'https:'].includes(parsed.protocol) ? s : '';
+        } catch (_) {
+            return '';
+        }
+    }
+
     function renderSvgPreview(data) {
-        const vb = data._meta?.viewBox || '0 0 400 400';
+        const vb = safeSvgViewBox(data._meta?.viewBox);
         let svg = `<svg viewBox="${esc(vb)}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;">`;
         svg += `<style>
             .gk-gen polygon, .gk-gen path { fill:#CCE7D7; stroke:#005538; stroke-width:0.5; transition:fill .2s; cursor:pointer; }
@@ -618,25 +664,30 @@
             .gk-gen text { font-family:sans-serif; font-size:7px; pointer-events:none; fill:#333; }
         </style>`;
 
-        if (data.district?.fill) svg += `<path class="district" d="${esc(data.district.fill)}" fill-rule="evenodd"/>`;
+        const districtFill = safeSvgPath(data.district?.fill);
+        if (districtFill) svg += `<path class="district" d="${esc(districtFill)}" fill-rule="evenodd"/>`;
 
         svg += '<g class="gk-gen">';
-        for (const muni of Object.values(data.municipalities)) {
-            svg += muni.path ? `<path d="${esc(muni.path)}" fill-rule="evenodd"><title>${esc(muni.name)}</title></path>` : `<polygon points="${esc(muni.polygon)}"><title>${esc(muni.name)}</title></polygon>`;
+        for (const muni of Object.values(data.municipalities || {})) {
+            const path = safeSvgPath(muni.path);
+            const points = safeSvgPoints(muni.polygon);
+            svg += path ? `<path d="${esc(path)}" fill-rule="evenodd"><title>${esc(muni.name)}</title></path>` : `<polygon points="${esc(points)}"><title>${esc(muni.name)}</title></polygon>`;
         }
         svg += '</g>';
 
         if (data.water) {
             svg += '<g class="gk-gen-water">';
             for (const [id, path] of Object.entries(data.water)) {
-                svg += `<path d="${esc(path)}"><title>${esc(id)}</title></path>`;
+                const safePath = safeSvgPath(path);
+                if (safePath) svg += `<path d="${esc(safePath)}"><title>${esc(id)}</title></path>`;
             }
             svg += '</g>';
         }
 
-        for (const muni of Object.values(data.municipalities)) {
-            if (muni.label) {
-                svg += `<text transform="${esc(muni.label.transform)}"><tspan x="0" y="0">${esc(muni.label.text)}</tspan></text>`;
+        for (const muni of Object.values(data.municipalities || {})) {
+            const transform = safeSvgTransform(muni.label?.transform);
+            if (muni.label && transform) {
+                svg += `<text transform="${esc(transform)}"><tspan x="0" y="0">${esc(muni.label.text)}</tspan></text>`;
             }
         }
 
@@ -646,9 +697,12 @@
 
 
     function esc(s) {
-        const el = document.createElement('span');
-        el.textContent = s;
-        return el.innerHTML;
+        return String(s ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 
 })();

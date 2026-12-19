@@ -45,7 +45,7 @@ $events = new WP_Query( $args );
         <h1 class="gk-hero__title"><?php echo esc_html( $past ? __( 'Vergangene Termine', 'neurg-kreisverband' ) : $config['label_termine'] ); ?></h1>
         <div class="gk-hero__actions">
             <a href="<?php echo esc_url( gk_event_ical_url( $ov_term->slug ) ); ?>" class="gk-btn gk-btn--primary gk-btn--sm">
-                <span class="fa fa-calendar" aria-hidden="true"></span> <?php esc_html_e( 'iCal-Feed abonnieren', 'neurg-kreisverband' ); ?>
+                <?php echo gk_icon( 'calendar' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?> <?php esc_html_e( 'iCal-Feed abonnieren', 'neurg-kreisverband' ); ?>
             </a>
         </div>
     </div>

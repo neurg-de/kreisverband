@@ -1,4 +1,4 @@
-.PHONY: up down restart logs shell db-shell wp-install wp-activate seed setup zip release clean css css-watch test phpcs js-check
+.PHONY: up down restart logs shell db-shell wp-install wp-activate seed setup zip wporg-dist release clean css css-watch test phpcs js-check
 
 # ── Development Environment ──────────────────────────────────────────────────
 
@@ -74,7 +74,7 @@ phpcs:
 
 js-check:
 	@set -e; for file in theme/lib/js/*.js; do node --check "$$file"; done
-	node --test tests/map-geometry.test.cjs
+	node --test tests/*.test.cjs
 
 # ── CSS Build ────────────────────────────────────────────────────────────
 
@@ -90,6 +90,9 @@ VERSION := $(shell grep 'Version:' theme/style.css | head -1 | sed 's/.*Version:
 
 zip:
 	@bin/build-zip.sh
+
+wporg-dist:
+	@bin/build-wporg.sh
 
 release:
 	@test -n "$(V)" || (echo "Usage: make release V=patch  (or minor, major, 1.2.3)" && exit 1)

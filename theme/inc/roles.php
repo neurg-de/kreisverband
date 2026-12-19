@@ -277,15 +277,16 @@ add_action( 'wp_dashboard_setup', 'gk_ov_dashboard_widget' );
  * Ov welcome widget cb.
  */
 function gk_ov_welcome_widget_cb() {
-    $user = wp_get_current_user();
-    // OV users have login matching their zuordnung slug (e.g. "ov-gauting").
-    $ov_term = get_term_by( 'slug', $user->user_login, 'gk_zuordnung' );
+    $user    = wp_get_current_user();
+    $scope   = function_exists( 'gk_user_scope' ) ? gk_user_scope( $user ) : 0;
+    $ov_term = $scope ? get_term( $scope, 'gk_zuordnung' ) : get_term_by( 'slug', $user->user_login, 'gk_zuordnung' );
 
-    if ( $ov_term ) {
+    if ( $ov_term && ! is_wp_error( $ov_term ) ) {
         echo '<p>Du bist angemeldet als <strong>' . esc_html( $user->display_name ) . '</strong>';
         echo ' für den Bereich <strong>' . esc_html( $ov_term->name ) . '</strong>.</p>';
-        echo '<p><a href="' . esc_url( admin_url( 'edit.php' ) ) . '" class="button">Beiträge verwalten</a> ';
-        echo '<a href="' . esc_url( admin_url( 'edit.php?post_type=person' ) ) . '" class="button">Personen verwalten</a></p>';
+        echo '<p><a href="' . esc_url( admin_url( 'post-new.php' ) ) . '" class="button button-primary">Neuen Beitrag schreiben</a> ';
+        echo '<a href="' . esc_url( admin_url( 'post-new.php?post_type=gk_event' ) ) . '" class="button">Neuen Termin anlegen</a> ';
+        echo '<a href="' . esc_url( admin_url( 'admin.php?page=gk-ov-home' ) ) . '" class="button">Startseite gestalten</a></p>';
     } else {
         echo '<p>Willkommen, ' . esc_html( $user->display_name ) . '!</p>';
     }

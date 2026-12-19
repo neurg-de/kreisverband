@@ -125,8 +125,8 @@ input[type="checkbox"] {
     &:focus-visible { box-shadow: 0 0 0 2px var(--color-info); }
 
     &:checked {
-        background: var(--sonne-600);
-        border-color: var(--tanne-900);
+        background: var(--color-primary);
+        border-color: var(--color-primary);
 
         &::after {
             content: "";
@@ -135,12 +135,21 @@ input[type="checkbox"] {
             left: 5px;
             width: 5px;
             height: 10px;
-            border: solid var(--tanne-900);
+            border: solid var(--color-text-inverse);
             border-width: 0 2px 2px 0;
             transform: rotate(45deg);
         }
 
-        &:focus { box-shadow: 0 0 0 2px var(--color-info); }
+        &:hover {
+            background: var(--color-cta);
+            border-color: var(--tanne-900);
+
+            &::after {
+                border-color: var(--tanne-900);
+            }
+        }
+
+        &:focus { box-shadow: 0 0 0 2px var(--color-focus); }
     }
 
     &:disabled {
@@ -201,8 +210,8 @@ input[type="radio"] {
     &:focus-visible { box-shadow: 0 0 0 2px var(--color-info); }
 
     &:checked {
-        background: var(--sonne-600);
-        border-color: var(--tanne-900);
+        background: var(--color-primary);
+        border-color: var(--color-primary);
 
         &::after {
             content: "";
@@ -211,12 +220,21 @@ input[type="radio"] {
             left: 50%;
             width: 0.5rem;
             height: 0.5rem;
-            background: var(--tanne-900);
+            background: var(--color-text-inverse);
             border-radius: var(--radius-full);
             transform: translate(-50%, -50%);
         }
 
-        &:focus { box-shadow: 0 0 0 2px var(--color-info); }
+        &:hover {
+            background: var(--color-cta);
+            border-color: var(--tanne-900);
+
+            &::after {
+                background: var(--tanne-900);
+            }
+        }
+
+        &:focus { box-shadow: 0 0 0 2px var(--color-focus); }
     }
 
     &:disabled {
@@ -277,7 +295,7 @@ select {
         color: var(--color-text);
 
         &:checked {
-            background: var(--sonne-600);
+            background: var(--tanne-50);
             color: var(--tanne-900);
         }
     }
@@ -341,12 +359,12 @@ select {
 // Checked state
 .switch input[type="checkbox"]:checked + .switch__track,
 .toggle input[type="checkbox"]:checked + .toggle__track {
-    background: var(--sonne-600);
-    border-color: var(--tanne-900);
+    background: var(--color-primary);
+    border-color: var(--color-primary);
 
     &::after {
         transform: translateX(1.25rem);
-        background: var(--tanne-900);
+        background: var(--color-text-inverse);
     }
 }
 
@@ -474,8 +492,8 @@ select.is-invalid {
         &:focus { box-shadow: 0 0 0 3px rgba(60, 180, 228, 0.35); }
 
         &:checked {
-            background: var(--sonne-600);
-            border-color: var(--sonne-700);
+            background: var(--color-primary);
+            border-color: var(--color-primary);
 
             &::after { border-color: var(--tanne-900); }
         }
@@ -500,8 +518,8 @@ select.is-invalid {
         &:focus { box-shadow: 0 0 0 3px rgba(60, 180, 228, 0.35); }
 
         &:checked {
-            background: var(--sonne-600);
-            border-color: var(--sonne-700);
+            background: var(--color-primary);
+            border-color: var(--color-primary);
 
             &::after { background: var(--tanne-900); }
         }
@@ -526,8 +544,8 @@ select.is-invalid {
             color: var(--sand-200);
 
             &:checked {
-                background: var(--sonne-700);
-                color: var(--tanne-900);
+                background: var(--tanne-700);
+                color: var(--sand-100);
             }
         }
     }
@@ -545,8 +563,8 @@ select.is-invalid {
 
     .switch input[type="checkbox"]:checked + .switch__track,
     .toggle input[type="checkbox"]:checked + .toggle__track {
-        background: var(--sonne-600);
-        border-color: var(--sonne-700);
+        background: var(--color-primary);
+        border-color: var(--color-primary);
 
         &::after {
             background: var(--tanne-900);

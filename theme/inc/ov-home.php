@@ -19,6 +19,33 @@ function gk_ov_section_labels() {
 }
 
 /**
+ * Available section labels for a specific chapter node.
+ *
+ * Leaf nodes keep the exact 7 standard sections; parent nodes that have child chapters
+ * or their own map additionally expose the `children` (Untergliederungen / Karte) section.
+ *
+ * @param int $term_id Chapter term ID.
+ * @return array<string, string>
+ */
+function gk_ov_section_labels_for_term( $term_id ) {
+    $labels       = gk_ov_section_labels();
+    $has_children = $term_id && function_exists( 'gk_node_has_children' ) && gk_node_has_children( $term_id );
+    $has_map      = $term_id && function_exists( 'gk_get_node_map_data' ) && ! empty( gk_get_node_map_data( $term_id )['municipalities'] );
+    if ( ! $has_children && ! $has_map ) {
+        return $labels;
+    }
+    $child_label = function_exists( 'gk_get_child_level_label' ) ? gk_get_child_level_label( $term_id, 'plural' ) : __( 'Untergliederungen', 'neurg-kreisverband' );
+    $extended    = array();
+    foreach ( $labels as $key => $label ) {
+        $extended[ $key ] = $label;
+        if ( 'content' === $key ) {
+            $extended['children'] = $child_label;
+        }
+    }
+    return $extended;
+}
+
+/**
  * Normalize a submitted order against a known whitelist, appending new keys.
  *
  * @param mixed $order Submitted keys.
@@ -40,20 +67,21 @@ function gk_ov_home_config( $term_id ) {
     $raw = get_term_meta( $term_id, '_gk_home_editor', true );
     $raw = is_array( $raw ) ? $raw : array();
     return array(
-        'show_text'       => ! isset( $raw['show_text'] ) || '1' === $raw['show_text'],
-        'show_label'      => ! isset( $raw['show_label'] ) || '1' === $raw['show_label'],
-        'title'           => is_string( $raw['title'] ?? null ) ? $raw['title'] : '',
-        'news_count'      => max( 3, min( 20, (int) ( $raw['news_count'] ?? 6 ) ) ),
-        'archive'         => isset( $raw['archive'] ) && '1' === $raw['archive'],
-        'excluded'        => gk_ov_owned_category_ids( $term_id, $raw['excluded'] ?? array() ),
-        'team_order'      => is_array( $raw['team_order'] ?? null ) ? array_filter( $raw['team_order'], 'is_string' ) : array(),
+        'show_text'        => ! isset( $raw['show_text'] ) || '1' === $raw['show_text'],
+        'show_label'       => ! isset( $raw['show_label'] ) || '1' === $raw['show_label'],
+        'title'            => is_string( $raw['title'] ?? null ) ? $raw['title'] : '',
+        'news_count'       => max( 3, min( 20, (int) ( $raw['news_count'] ?? 6 ) ) ),
+        'archive'          => isset( $raw['archive'] ) && '1' === $raw['archive'],
+        'excluded'         => gk_ov_owned_category_ids( $term_id, $raw['excluded'] ?? array() ),
+        'team_order'       => is_array( $raw['team_order'] ?? null ) ? array_filter( $raw['team_order'], 'is_string' ) : array(),
         // Own subpages (inc/ov-subpages.php); off by default for compatibility.
-        'menu_termine'    => isset( $raw['menu_termine'] ) && '1' === $raw['menu_termine'],
-        'menu_mitmachen'  => isset( $raw['menu_mitmachen'] ) && '1' === $raw['menu_mitmachen'],
-        'menu_first'      => isset( $raw['menu_first'] ) && '1' === $raw['menu_first'],
-        'label_termine'   => is_string( $raw['label_termine'] ?? null ) ? $raw['label_termine'] : '',
-        'label_mitmachen' => is_string( $raw['label_mitmachen'] ?? null ) ? $raw['label_mitmachen'] : '',
-        'mitmachen_text'  => is_string( $raw['mitmachen_text'] ?? null ) ? $raw['mitmachen_text'] : '',
+        'menu_termine'     => isset( $raw['menu_termine'] ) && '1' === $raw['menu_termine'],
+        'menu_mitmachen'   => isset( $raw['menu_mitmachen'] ) && '1' === $raw['menu_mitmachen'],
+        'menu_first'       => isset( $raw['menu_first'] ) && '1' === $raw['menu_first'],
+        'label_termine'    => is_string( $raw['label_termine'] ?? null ) ? $raw['label_termine'] : '',
+        'label_mitmachen'  => is_string( $raw['label_mitmachen'] ?? null ) ? $raw['label_mitmachen'] : '',
+        'mitmachen_text'   => is_string( $raw['mitmachen_text'] ?? null ) ? $raw['mitmachen_text'] : '',
+        'include_children' => isset( $raw['include_children'] ) && '1' === $raw['include_children'],
     );
 }
 
@@ -64,9 +92,10 @@ function gk_ov_home_config( $term_id ) {
  * @return array Key => visibility in configured order.
  */
 function gk_ov_home_sections( $term_id ) {
-    $raw = get_term_meta( $term_id, '_gk_home_sections', true );
+    $labels = gk_ov_section_labels_for_term( $term_id );
+    $raw    = get_term_meta( $term_id, '_gk_home_sections', true );
     if ( is_array( $raw ) && isset( $raw['order'], $raw['visible'] ) ) {
-        $order   = gk_ov_valid_order( $raw['order'], array_keys( gk_ov_section_labels() ) );
+        $order   = gk_ov_valid_order( $raw['order'], array_keys( $labels ) );
         $visible = is_array( $raw['visible'] ) ? $raw['visible'] : array();
         return array_combine( $order, array_map( static fn( $key ) => in_array( $key, $visible, true ), $order ) );
     }
@@ -78,7 +107,7 @@ function gk_ov_home_sections( $term_id ) {
 		'engage'  => 'show_engage',
 	);
     $result = array();
-    foreach ( gk_ov_section_labels() as $key => $label ) {
+    foreach ( $labels as $key => $label ) {
         $result[ $key ] = ! isset( $legacy[ $key ] ) || '1' === gk_get_ov_homepage_option( $term_id, $legacy[ $key ], '1' );
     }
     return $result;
@@ -138,12 +167,15 @@ function gk_ov_owned_category_ids( $term_id, $ids ) {
  * @return array
  */
 function gk_ov_news_args( $term_id, $homepage = true, $category = 0, $page = 1 ) {
-    $config = gk_ov_home_config( $term_id );
-    $tax    = array(
+    $config    = gk_ov_home_config( $term_id );
+    $scope_ids = ( ! $category && ! empty( $config['include_children'] ) && function_exists( 'gk_get_node_descendant_ids' ) )
+        ? gk_get_node_descendant_ids( (int) $term_id, true )
+        : array( (int) $term_id );
+    $tax       = array(
 		'relation' => 'AND',
 		array(
 			'taxonomy'         => 'gk_zuordnung',
-			'terms'            => (int) $term_id,
+			'terms'            => $scope_ids,
 			'include_children' => false,
 		),
 	);

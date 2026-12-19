@@ -4,7 +4,7 @@ Contributors: severinkistner
 Requires at least: 6.4
 Tested up to: 6.9
 Requires PHP: 8.1
-Stable tag: 0.11.1
+Stable tag: 0.12.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -51,6 +51,16 @@ Als Administrator unter Verband eine Untergliederung anlegen und eine lokale Sta
 Keine. Alle Funktionen (Events, SEO, Kontaktformular, Cookie-Consent) sind im Theme integriert.
 
 == Changelog ==
+
+= 0.12.0 =
+* Beliebig tiefe Verbands-Hierarchie (N-Ebenen): Bundesverband, Landesverband, Bezirksverband, Kreisverband, Ortsverband, Stadtteilgruppe, Basisgruppe und Arbeitsgruppen beliebig tief verschachtelbar — vollständig abwärtskompatibel zu bestehenden 2-Ebenen-Installationen.
+* Automatische Vererbung über die gesamte Ahnenkette für Impressum, Datenschutz, Footer-Menüs, Social-Media-Leiste, Spenden-Konfiguration und Kontaktdaten.
+* Persistente Pfadleiste (Breadcrumb) mit Geschwister-Umschalter, eigene interaktive Karten pro Ebene, ebenenübergreifende Sofortsuche und optionale Beitrags-/Termin-Bündelung (Roll-up) mit Bereichs-Badges.
+* Multi-User & Teilbaum-Verwaltung: mehrere persönliche Konten je Gliederung sowie optionale Verwaltung aller Untergliederungen im Benutzerprofil.
+* 8 visuelle Gutenberg-Blöcke in der Kategorie „Verband (Neurg)“ (Karte, Termine, Team, Abteilung, Untergliederungen, Kontaktformular, Newsletter, Spenden) sowie 1-Klick-Duplizieren für Termine und Startdatum-Prüfung im Block-Editor.
+* Optimiertes Onboarding für Nicht-Techniker*innen: 1-Klick-Anlage von Startseiten & Menüs, § 5 DDG / § 18 Abs. 2 MStV Impressum-Vorlage, Entwurfs-Erhalt bei Pflichtseiten, reaktive Abteilungs-Meta-Box und hierarchischer Gliederungsbaum.
+* Eingebauter 1-Klick-Auto-Updater über WordPress Update URI sowie optionales WordPress.org-Split-Paket (Theme + Begleit-Plugin).
+* 100 % DSGVO-konforme lokale Assets (Inline-SVG-Icons statt FontAwesome-CDN, keine externen Schrift-Hotlinks) sowie umfassende Sicherheits- und Barrierefreiheits-Härtungen (WCAG 2.1 AA, Grünes Design System 2024).
 
 = 0.11.1 =
 * Kürzere Rubrikadressen unterhalb der Bereichsstartseite (/{bereich}/rubrik/{rubrik}/); bestehende Query-Links bleiben gültig, echte Seiten behalten Vorrang.

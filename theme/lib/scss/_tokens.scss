@@ -88,6 +88,7 @@
     --color-placeholder: var(--gray-400);
     --color-success:     var(--klee-600);
     --color-info:        var(--himmel-600);
+    --color-focus:       var(--himmel-700);
     --color-warning:     var(--sonne-600);
     --color-danger:      var(--magenta);
 
@@ -165,8 +166,8 @@
 // Dark mode token overrides
 @media (prefers-color-scheme: dark) {
     body:not(.no-dark-mode) {
-        --color-primary:      var(--tanne-400);
-        --color-primary-hover: var(--tanne-300);
+        --color-primary:      var(--tanne-300);
+        --color-primary-hover: var(--tanne-200);
         --color-accent:       var(--klee-400);
         --color-bg:           var(--tanne-900);
         --color-bg-light:     var(--tanne-800);
@@ -178,6 +179,7 @@
         --color-link-hover:   var(--sand-100);
         --color-border:       var(--tanne-500);
         --color-info:         var(--himmel-400);
+        --color-focus:        #62C3EA;
         --color-danger:       #F06B8A;
         --color-disabled:     var(--tanne-600);
         --color-placeholder:  var(--tanne-400);
@@ -189,9 +191,10 @@
 
 // Force dark mode via class (for kitchen sink toggle)
 body.design-grundlagen2024.dark-mode {
-    --color-primary:      var(--tanne-400);
-    --color-primary-hover: var(--tanne-300);
+    --color-primary:      var(--tanne-300);
+    --color-primary-hover: var(--tanne-200);
     --color-accent:       var(--klee-400);
+    --color-focus:        #62C3EA;
     --color-bg:           var(--tanne-900);
     --color-bg-light:     var(--tanne-800);
     --color-surface:      var(--tanne-800);

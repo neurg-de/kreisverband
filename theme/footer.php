@@ -69,7 +69,7 @@
     </footer>
 
     <a href="#header" class="back-to-top" title="Zum Seitenanfang" aria-label="Zum Seitenanfang">
-        <i class="fa fa-arrow-up" aria-hidden="true"></i>
+        <?php echo gk_icon( 'arrow-up' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon(). ?>
     </a>
 
     <?php wp_footer(); ?>

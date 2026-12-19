@@ -43,7 +43,7 @@ function gk_setup_admin_notice() {
     if ( isset( $_GET['page'] ) && 'gk-setup' === $_GET['page'] ) {
 		return;
     }
-    if ( ! current_user_can( 'edit_theme_options' ) ) {
+    if ( ! current_user_can( 'manage_options' ) ) {
 		return;
     }
 
@@ -93,7 +93,7 @@ function gk_setup_menu() {
     add_menu_page(
         'Ersteinrichtung',
         'Verbands-Setup',
-        'edit_theme_options',
+        'manage_options',
         'gk-setup',
         'gk_setup_page_cb',
         'dashicons-admin-generic',
@@ -119,6 +119,117 @@ function gk_register_setup_settings() {
 add_action( 'admin_init', 'gk_register_setup_settings' );
 
 /**
+ * Resolve an existing page ID (published OR draft) for admin setup selection so saving
+ * the wizard never silently wipes an unpublished Datenschutz draft.
+ *
+ * @param mixed $value Candidate page ID.
+ * @return int Valid page ID or 0.
+ */
+function gk_setup_page_id( $value ) {
+    $id   = is_scalar( $value ) ? absint( $value ) : 0;
+    $page = $id ? get_post( $id ) : null;
+    return ( $page && 'page' === $page->post_type && in_array( $page->post_status, array( 'publish', 'draft', 'pending', 'private' ), true ) ) ? (int) $page->ID : 0;
+}
+
+/**
+ * Provision starter pages (Startseite, Termine, Mitmachen, Kontakt) and initial Main Menu
+ * in a single click so non-technical volunteers never land on a blank "Hello World!" site.
+ *
+ * @param array $kv Cleaned setup info.
+ * @return array{front_page_id: int, termine_id: int, mitmachen_id: int, kontakt_id: int, menu_id: int}
+ */
+function gk_setup_provision_starter_site( $kv = array() ) {
+    $root_term = function_exists( 'gk_get_root_term' ) ? gk_get_root_term() : get_term_by( 'slug', 'kreisverband', 'gk_zuordnung' );
+    $root_id   = $root_term ? (int) $root_term->term_id : 0;
+
+    $ensure_page = static function ( $slug, $title, $content, $template = '' ) use ( $root_id ) {
+        $existing = get_page_by_path( $slug, OBJECT, 'page' );
+        if ( $existing && 'trash' !== $existing->post_status ) {
+            return (int) $existing->ID;
+        }
+        $args = array(
+            'post_type'    => 'page',
+            'post_title'   => $title,
+            'post_name'    => $slug,
+            'post_content' => $content,
+            'post_status'  => 'publish',
+        );
+        if ( '' !== $template ) {
+            $args['page_template'] = $template;
+        }
+        $page_id = wp_insert_post( $args, true );
+        if ( is_wp_error( $page_id ) ) {
+            return 0;
+        }
+        if ( $root_id ) {
+            wp_set_object_terms( $page_id, array( $root_id ), 'gk_zuordnung' );
+        }
+        return (int) $page_id;
+    };
+
+    $site_label = ! empty( $kv['short_name'] ) ? $kv['short_name'] : ( ! empty( $kv['name'] ) ? $kv['name'] : get_bloginfo( 'name' ) );
+    $home_id    = $ensure_page( 'startseite', 'Startseite', '<p>Willkommen bei ' . esc_html( $site_label ) . '!</p>', 'page-home.php' );
+    $termine_id = $ensure_page( 'termine', 'Termine', '[termine]', 'page-termine.php' );
+    $mitmachen  = $ensure_page( 'mitmachen', 'Mitmachen', '<p>Schön, dass du dich engagieren möchtest! Schreib uns einfach oder komm zu unserem nächsten Treffen vorbei.</p>', 'page-templates/mach-mit.php' );
+    $kontakt_id = $ensure_page( 'kontakt', 'Kontakt', '<p>Du hast Fragen oder Anregungen? Schreib uns eine Nachricht:</p>[kontaktformular]' );
+
+    if ( $home_id && 'page' !== get_option( 'show_on_front' ) ) {
+        update_option( 'show_on_front', 'page' );
+        update_option( 'page_on_front', $home_id );
+    }
+
+    // Create & bind initial Main Menu to both nav-main and nav-mobile if none assigned yet.
+    $locations = get_nav_menu_locations();
+    $menu_id   = (int) ( $locations['nav-main'] ?? 0 );
+    if ( empty( $locations['nav-main'] ) ) {
+        $menu_name = 'Hauptmenü';
+        $menu_obj  = wp_get_nav_menu_object( $menu_name );
+        $menu_id   = $menu_obj ? (int) $menu_obj->term_id : wp_create_nav_menu( $menu_name );
+        if ( ! is_wp_error( $menu_id ) && $menu_id ) {
+            $existing_items = wp_get_nav_menu_items( $menu_id );
+            if ( empty( $existing_items ) ) {
+                $starter_pages = array_filter(
+                    array(
+                        'Termine'   => $termine_id,
+                        'Mitmachen' => $mitmachen,
+                        'Kontakt'   => $kontakt_id,
+                    )
+                );
+                foreach ( $starter_pages as $label => $pid ) {
+                    wp_update_nav_menu_item(
+                        $menu_id,
+                        0,
+                        array(
+                            'menu-item-title'     => $label,
+                            'menu-item-object'    => 'page',
+                            'menu-item-object-id' => $pid,
+                            'menu-item-type'      => 'post_type',
+                            'menu-item-status'    => 'publish',
+                        )
+                    );
+                }
+            }
+            $locations['nav-main']   = $menu_id;
+            $locations['nav-mobile'] = $menu_id;
+            set_theme_mod( 'nav_menu_locations', $locations );
+        }
+    }
+
+    // Fresh starter installs have no legacy unassigned posts — suppress legacy migration notice.
+    if ( ! get_option( 'gk_zuordnung_migrated' ) ) {
+        update_option( 'gk_zuordnung_migrated', '1', false );
+    }
+
+    return array(
+        'front_page_id' => (int) $home_id,
+        'termine_id'    => (int) $termine_id,
+        'mitmachen_id'  => (int) $mitmachen,
+        'kontakt_id'    => (int) $kontakt_id,
+        'menu_id'       => is_wp_error( $menu_id ) ? 0 : (int) $menu_id,
+    );
+}
+
+/**
  * Sanitize kv info.
  *
  * @param array $input Input.
@@ -140,8 +251,8 @@ function gk_sanitize_kv_info( $input ) {
         'newsletter_email' => gk_validate_public_email( $input['newsletter_email'] ?? '' ),
         'phone'            => sanitize_text_field( $input['phone'] ?? '' ),
         'website'          => esc_url_raw( $input['website'] ?? '' ),
-        'impressum_page'   => gk_public_page_id( $input['impressum_page'] ?? 0 ),
-        'datenschutz_page' => gk_public_page_id( $input['datenschutz_page'] ?? 0 ),
+        'impressum_page'   => gk_setup_page_id( $input['impressum_page'] ?? 0 ),
+        'datenschutz_page' => gk_setup_page_id( $input['datenschutz_page'] ?? 0 ),
         'social_facebook'  => sanitize_text_field( $input['social_facebook'] ?? '' ),
         'social_instagram' => sanitize_text_field( $input['social_instagram'] ?? '' ),
         'social_x'         => sanitize_text_field( $input['social_x'] ?? '' ),
@@ -151,6 +262,12 @@ function gk_sanitize_kv_info( $input ) {
         'social_bluesky'   => sanitize_text_field( $input['social_bluesky'] ?? '' ),
         'social_youtube'   => sanitize_text_field( $input['social_youtube'] ?? '' ),
     );
+
+    // Keep WordPress site title in sync with the chapter's short name (or full name) when explicitly requested or default.
+    $sync_title = $clean['short_name'] ? $clean['short_name'] : $clean['name'];
+    if ( '' !== $sync_title && ! empty( $input['sync_blogname'] ) ) {
+        update_option( 'blogname', $sync_title );
+    }
 
     // Sanitize Verbände list.
     $verbaende = array();
@@ -189,16 +306,20 @@ function gk_sanitize_kv_info( $input ) {
         $page_id = wp_insert_post(
             array(
 				'post_title'   => 'Datenschutzerklärung',
-				'post_content' => '<!-- Bitte ergänze hier deine Datenschutzerklärung -->',
+				'post_content' => "<h2>Datenschutzerklärung</h2>\n<p>[Bitte ergänze hier die Datenschutzerklärung eures Verbands. Vorlagen findet ihr im Grünen Netz. Sobald der Text vollständig ist, klicke oben rechts auf „Veröffentlichen“.]</p>",
 				'post_status'  => 'draft',
 				'post_type'    => 'page',
             )
         );
         if ( ! is_wp_error( $page_id ) ) {
             $clean['datenschutz_page'] = $page_id;
-            // Set as WordPress privacy page.
             update_option( 'wp_page_for_privacy_policy', $page_id );
         }
+    }
+
+    // Optional 1-click starter pages & menu provisioning.
+    if ( ! empty( $input['create_starter_site'] ) ) {
+        gk_setup_provision_starter_site( $clean );
     }
 
     return $clean;
@@ -210,19 +331,22 @@ function gk_sanitize_kv_info( $input ) {
  * @param mixed $kv Kv.
  */
 function gk_impressum_template( $kv ) {
-    $content  = "<h2>Angaben gemäß § 5 TMG</h2>\n";
-    $content .= '<p>' . esc_html( $kv['name'] ) . "<br>\n";
-    $content .= nl2br( esc_html( $kv['address'] ) ) . "</p>\n\n";
+    $content  = "<h2>Angaben gemäß § 5 DDG</h2>\n";
+    $content .= '<p>' . esc_html( $kv['name'] ?? '' ) . "<br>\n";
+    $content .= nl2br( esc_html( $kv['address'] ?? '' ) ) . "</p>\n\n";
+    $content .= "<h3>Vertretungsberechtigter Vorstand</h3>\n";
+    $content .= "<p>[Bitte Namen der vertretungsberechtigten Personen ergänzen]</p>\n\n";
     $content .= "<h3>Kontakt</h3>\n<p>";
-    if ( $kv['phone'] ) {
+    if ( ! empty( $kv['phone'] ) ) {
 		$content .= 'Telefon: ' . esc_html( $kv['phone'] ) . "<br>\n";
     }
     if ( $kv['email'] ) {
 		$content .= 'E-Mail: ' . esc_html( $kv['email'] );
     }
     $content .= "</p>\n\n";
-    $content .= "<h3>Verantwortlich für den Inhalt nach § 55 Abs. 2 RStV</h3>\n";
-    $content .= '<p>' . esc_html( $kv['name'] ) . "<br>\n";
+    $content .= "<h3>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</h3>\n";
+    $content .= '<p>[Bitte Namen der verantwortlichen Person ergänzen]<br>' . "\n";
+    $content .= esc_html( $kv['name'] ) . "<br>\n";
     $content .= nl2br( esc_html( $kv['address'] ) ) . "</p>\n";
     return $content;
 }
@@ -232,7 +356,7 @@ function gk_impressum_template( $kv ) {
  * Setup page cb.
  */
 function gk_setup_page_cb() {
-    if ( ! current_user_can( 'edit_theme_options' ) ) {
+    if ( ! current_user_can( 'manage_options' ) ) {
 		return;
     }
 
@@ -275,6 +399,7 @@ function gk_setup_page_cb() {
     $complete = gk_setup_is_complete();
     $pages    = get_pages(
         array(
+			'post_status' => array( 'publish', 'draft', 'pending', 'private' ),
 			'sort_order'  => 'ASC',
 			'sort_column' => 'post_title',
         )
@@ -284,18 +409,47 @@ function gk_setup_page_cb() {
         <h1>Verband einrichten</h1>
         <?php settings_errors( 'gk_kv_info' ); ?>
 
+        <div class="card" style="max-width:860px;border-left:4px solid #005538;padding:12px 18px;margin-bottom:16px;">
+            <p style="margin:0;"><strong>Willkommen bei Neurg!</strong> In drei Minuten ist eure Verbands-Website einsatzbereit. Keine Sorge: Du kannst jederzeit alles ändern – und nichts kaputtmachen. Alle Bezeichnungen, Seiten und beliebig viele Untergliederungen lassen sich später jederzeit anpassen.</p>
+        </div>
+
         <?php if ( $complete ) : ?>
-            <div class="notice notice-success"><p>Einrichtung abgeschlossen!</p></div>
+            <div class="notice notice-success"><p>Einrichtung abgeschlossen! <a href="<?php echo esc_url( home_url( '/' ) ); ?>" target="_blank" rel="noopener noreferrer">Website ansehen &rarr;</a> &nbsp;|&nbsp; <a href="<?php echo esc_url( admin_url( 'admin.php?page=gk-settings' ) ); ?>">Gliederungen &amp; Startseite verwalten</a></p></div>
         <?php else : ?>
-            <div class="notice notice-info"><p>Bitte füll alle Pflichtfelder (*) aus, um die Einrichtung abzuschliessen.</p></div>
+            <div class="notice notice-info"><p>Bitte fülle alle Pflichtfelder (*) aus, um die Ersteinrichtung abzuschließen.</p></div>
         <?php endif; ?>
 
         <form method="post" action="options.php">
             <?php settings_fields( 'gk_setup' ); ?>
 
             <h2>1. Verbandsebenen auswählen</h2>
-            <p>Die Website hat einen Hauptverband und optional mehrere Untergliederungen auf einer zweiten Ebene. Beide Bezeichnungen sind frei kombinierbar und können hier später geändert werden. Untergliederungen können auch später angelegt werden.</p>
+            <p>Eure Website startet auf eurer Hauptebene (z.&nbsp;B. Kreisverband, Ortsverband, Bezirksverband oder Landesverband) und kann <strong>beliebig viele weitere Untergliederungen</strong> darunter abbilden – vom Bund über Land, Bezirk und Kreis bis zum Ort, Stadtteil oder zur Arbeitsgruppe. Alle Bezeichnungen können hier jederzeit geändert werden.</p>
             <?php gk_render_association_setup( $kv ); ?>
+
+            <details style="margin:0.5rem 0 1.5rem;padding:10px 14px;background:#fff;border:1px solid #dcdcde;border-radius:4px;">
+                <summary style="cursor:pointer;font-weight:600;">Weitere Ebenen (optional, für 3 oder mehr Gliederungsebenen)</summary>
+                <p class="description">Standardmäßig benennt Neurg tiefere Ebenen automatisch entlang der GRÜNEN Gliederungskette (z.&nbsp;B. Landesverband &rarr; Bezirksverband &rarr; Kreisverband &rarr; Ortsverband &rarr; Stadtteilgruppe &rarr; Arbeitsgruppe). Hier kannst du bei Bedarf eigene Standardnamen für Ebene 3 und Ebene 4 festlegen. Einzelne Gliederungen können außerdem individuell benannt werden.</p>
+                <table class="form-table">
+                    <?php
+                    foreach ( array(
+						2 => '3. Ebene (Untergliederung der 2. Ebene)',
+						3 => '4. Ebene (weitere Untergliederung)',
+					) as $depth_num => $depth_label ) :
+						?>
+                    <tr>
+                        <th><label for="gk-level-<?php echo esc_attr( $depth_num ); ?>"><?php echo esc_html( $depth_label ); ?></label></th>
+                        <td>
+                            <select id="gk-level-<?php echo esc_attr( $depth_num ); ?>" name="gk_kv_info[levels][<?php echo esc_attr( $depth_num ); ?>][type]">
+                                <option value="">— Automatisch (Standard) —</option>
+                                <?php foreach ( gk_association_types() as $val => $forms ) : ?>
+                                <option value="<?php echo esc_attr( $val ); ?>" <?php selected( $kv['levels'][ $depth_num ]['type'] ?? '', $val ); ?>><?php echo esc_html( $forms['plural'] ); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                </table>
+            </details>
 
             <h2>2. Angaben zum Hauptverband</h2>
             <table class="form-table">
@@ -305,7 +459,9 @@ function gk_setup_page_cb() {
             </tr>
             <tr>
                 <th><label for="gk_kv_short">Kurzname</label></th>
-                <td><input type="text" name="gk_kv_info[short_name]" id="gk_kv_short" value="<?php echo esc_attr( $kv['short_name'] ); ?>" class="regular-text" /><br><span class="description">z.B. „Grüne Musterstadt“ (für Anzeige in Navigation etc.)</span></td>
+                <td><input type="text" name="gk_kv_info[short_name]" id="gk_kv_short" value="<?php echo esc_attr( $kv['short_name'] ); ?>" class="regular-text" /><br>
+                <label><input type="checkbox" name="gk_kv_info[sync_blogname]" value="1" <?php checked( ! $complete ); ?> /> Auch als WordPress-Website-Titel übernehmen</label><br>
+                <span class="description">z.B. „Grüne Musterstadt“ (für Kopfzeile, Navigation und Browser-Tab)</span></td>
             </tr>
             <tr>
                 <th><label for="gk_kv_address">Anschrift *</label></th>
@@ -419,7 +575,7 @@ function gk_setup_page_cb() {
             </script>
 
             <h2>Pflichtseiten</h2>
-            <p class="description">Impressum und Datenschutz sind gesetzlich vorgeschrieben (TMG &sect; 5, DSGVO) und erscheinen automatisch im Footer der Website. Beide Seiten müssen veröffentlicht sein.</p>
+            <p class="description">Impressum und Datenschutz sind gesetzlich vorgeschrieben (§ 5 DDG, § 18 Abs. 2 MStV, DSGVO) und erscheinen automatisch im Footer der Website. Beide Seiten müssen veröffentlicht sein.</p>
             <table class="form-table">
             <tr>
                 <th><label for="gk_impressum">Impressum *</label></th>
@@ -427,10 +583,13 @@ function gk_setup_page_cb() {
                     <select name="gk_kv_info[impressum_page]" id="gk_impressum">
                         <option value="">-- Seite wählen --</option>
                         <?php foreach ( $pages as $p ) : ?>
-                            <option value="<?php echo esc_html( $p->ID ); ?>" <?php selected( $kv['impressum_page'], $p->ID ); ?>><?php echo esc_html( $p->post_title ); ?></option>
+                            <option value="<?php echo esc_attr( $p->ID ); ?>" <?php selected( $kv['impressum_page'], $p->ID ); ?>><?php echo esc_html( $p->post_title . ( 'publish' !== $p->post_status ? ' (Entwurf)' : '' ) ); ?></option>
                         <?php endforeach; ?>
                     </select>
-                    <label style="margin-left:1em"><input type="checkbox" name="gk_kv_info[create_impressum]" value="1" /> Neue Impressum-Seite erstellen</label>
+                    <label style="margin-left:1em"><input type="checkbox" name="gk_kv_info[create_impressum]" value="1" <?php checked( ! $kv['impressum_page'] ); ?> /> Neue Impressum-Seite erstellen</label>
+                    <?php if ( ! empty( $kv['impressum_page'] ) ) : ?>
+                        <a class="button button-small" style="margin-left:.5em" href="<?php echo esc_url( get_edit_post_link( (int) $kv['impressum_page'] ) ); ?>">Bearbeiten</a>
+                    <?php endif; ?>
                 </td>
             </tr>
             <tr>
@@ -439,12 +598,24 @@ function gk_setup_page_cb() {
                     <select name="gk_kv_info[datenschutz_page]" id="gk_datenschutz">
                         <option value="">-- Seite wählen --</option>
                         <?php foreach ( $pages as $p ) : ?>
-                            <option value="<?php echo esc_html( $p->ID ); ?>" <?php selected( $kv['datenschutz_page'], $p->ID ); ?>><?php echo esc_html( $p->post_title ); ?></option>
+                            <option value="<?php echo esc_attr( $p->ID ); ?>" <?php selected( $kv['datenschutz_page'], $p->ID ); ?>><?php echo esc_html( $p->post_title . ( 'publish' !== $p->post_status ? ' (Entwurf – noch veröffentlichen)' : '' ) ); ?></option>
                         <?php endforeach; ?>
                     </select>
-                    <label style="margin-left:1em"><input type="checkbox" name="gk_kv_info[create_datenschutz]" value="1" /> Neue Datenschutz-Seite erstellen (Entwurf)</label>
+                    <label style="margin-left:1em"><input type="checkbox" name="gk_kv_info[create_datenschutz]" value="1" <?php checked( ! $kv['datenschutz_page'] ); ?> /> Neue Datenschutz-Seite erstellen (Entwurf)</label>
+                    <?php if ( ! empty( $kv['datenschutz_page'] ) ) : ?>
+                        <a class="button button-small" style="margin-left:.5em" href="<?php echo esc_url( get_edit_post_link( (int) $kv['datenschutz_page'] ) ); ?>">Bearbeiten &amp; veröffentlichen</a>
+                    <?php endif; ?>
                 </td>
             </tr>
+            <?php if ( 'page' !== get_option( 'show_on_front' ) || empty( get_nav_menu_locations()['nav-main'] ) ) : ?>
+            <tr>
+                <th>Schnellstart</th>
+                <td>
+                    <label><input type="checkbox" name="gk_kv_info[create_starter_site]" value="1" <?php checked( ! $complete ); ?> /> <strong>Startseite, Termine, Mitmachen, Kontakt &amp; Hauptmenü automatisch einrichten</strong></label>
+                    <p class="description">Empfohlen bei Neuinstallation: Legt alle wichtigen Standardseiten und das Hauptmenü an, damit die Website sofort startklar ist.</p>
+                </td>
+            </tr>
+            <?php endif; ?>
             </table>
 
             <?php submit_button( 'Einstellungen speichern' ); ?>

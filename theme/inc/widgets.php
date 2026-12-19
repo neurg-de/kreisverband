@@ -73,10 +73,12 @@ class GK_Social_Media_Widget extends WP_Widget {
             echo '<ul class="sociallinks">';
             foreach ( $links as $platform => $url ) {
                 if ( 'rss' === $platform ) {
-                    echo '<li><a href="' . esc_url( $url ) . '" title="RSS" target="_blank" rel="noopener"><span class="fas fa-rss"></span><span class="screen-reader-text">RSS</span></a></li>';
+                    // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon_registry().
+                    echo '<li><a href="' . esc_url( $url ) . '" title="RSS" target="_blank" rel="noopener noreferrer">' . gk_icon( 'rss' ) . '<span class="screen-reader-text">RSS</span></a></li>';
                 } elseif ( isset( $platforms[ $platform ] ) ) {
                     $def = $platforms[ $platform ];
-                    echo '<li><a href="' . esc_url( $url ) . '" title="' . esc_attr( $def['label'] ) . '" target="_blank" rel="noopener"><span class="' . esc_attr( $def['icon'] ) . '"></span><span class="screen-reader-text">' . esc_html( $def['label'] ) . '</span></a></li>';
+                    // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon_registry().
+                    echo '<li><a href="' . esc_url( $url ) . '" title="' . esc_attr( $def['label'] ) . '" target="_blank" rel="noopener noreferrer">' . gk_icon( $platform ) . '<span class="screen-reader-text">' . esc_html( $def['label'] ) . '</span></a></li>';
                 }
             }
             echo '</ul>';
@@ -96,7 +98,7 @@ class GK_Social_Media_Widget extends WP_Widget {
         $instance = array();
         $fields   = array( 'title', 'instagram', 'facebook', 'x', 'tiktok', 'threads', 'bluesky', 'mastodon', 'youtube', 'rss' );
         foreach ( $fields as $field ) {
-            $instance[ $field ] = sanitize_text_field( $new_instance[ $field ] );
+            $instance[ $field ] = isset( $new_instance[ $field ] ) ? sanitize_text_field( $new_instance[ $field ] ) : '';
         }
         return $instance;
     }
@@ -121,7 +123,7 @@ class GK_Social_Media_Widget extends WP_Widget {
         );
 
         foreach ( $fields as $key => $label ) {
-            $value = isset( $instance[ $key ] ) ? esc_attr( $instance[ $key ] ) : '';
+            $value = isset( $instance[ $key ] ) ? (string) $instance[ $key ] : '';
             ?>
             <p>
                 <label for="<?php echo esc_attr( $this->get_field_id( $key ) ); ?>"><?php echo esc_html( $label ); ?>:</label>
@@ -161,7 +163,7 @@ class GK_Teaser_Widget extends WP_Widget {
         // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup wrappers are trusted HTML registered by WordPress sidebar code, not user content.
         echo $args['before_widget'];
 
-        $title   = apply_filters( 'widget_title', $instance['title'] );
+        $title   = apply_filters( 'widget_title', $instance['title'] ?? '' );
         $url     = isset( $instance['url'] ) ? $instance['url'] : '';
         $subhead = isset( $instance['subhead'] ) ? $instance['subhead'] : '';
         $desc    = isset( $instance['desc'] ) ? $instance['desc'] : '';
@@ -242,12 +244,12 @@ class GK_Teaser_Widget extends WP_Widget {
         );
 
         foreach ( $fields as $key => $label ) {
-            $value = isset( $instance[ $key ] ) ? esc_attr( $instance[ $key ] ) : '';
+            $value = isset( $instance[ $key ] ) ? (string) $instance[ $key ] : '';
             ?>
             <p>
                 <label for="<?php echo esc_attr( $this->get_field_id( $key ) ); ?>"><?php echo esc_html( $label ); ?>:</label>
                 <?php if ( 'desc' === $key ) : ?>
-                    <textarea class="widefat" id="<?php echo esc_attr( $this->get_field_id( $key ) ); ?>" name="<?php echo esc_attr( $this->get_field_name( $key ) ); ?>"><?php echo esc_attr( $value ); ?></textarea>
+                    <textarea class="widefat" id="<?php echo esc_attr( $this->get_field_id( $key ) ); ?>" name="<?php echo esc_attr( $this->get_field_name( $key ) ); ?>"><?php echo esc_textarea( $value ); ?></textarea>
                 <?php else : ?>
                     <input class="widefat" id="<?php echo esc_attr( $this->get_field_id( $key ) ); ?>" name="<?php echo esc_attr( $this->get_field_name( $key ) ); ?>" type="text" value="<?php echo esc_attr( $value ); ?>" />
                 <?php endif; ?>

@@ -34,7 +34,7 @@ $gk_title  = esc_html( get_the_title( $gk_post_id ) );
     <?php if ( has_post_thumbnail( $gk_post_id ) ) : ?>
         <a class="postimglist" href="<?php echo esc_url( $permalink ); ?>"><?php echo get_the_post_thumbnail( $gk_post_id, '350uncropped', array( 'alt' => $gk_title ) ); ?></a>
     <?php else : ?>
-        <a class="postimglist" href="<?php echo esc_url( $permalink ); ?>"><img src="<?php echo esc_url( GK_IMAGE_DIR . 'nopic.jpg' ); ?>" alt="Kein Foto vorhanden" /></a>
+        <a class="postimglist" href="<?php echo esc_url( $permalink ); ?>" aria-hidden="true" tabindex="-1"><span class="gk-avatar-initials"><?php echo esc_html( function_exists( 'gk_person_initials' ) ? gk_person_initials( $gk_title ) : '' ); ?></span></a>
     <?php endif; ?>
 
     <h4><a href="<?php echo esc_url( $permalink ); ?>">

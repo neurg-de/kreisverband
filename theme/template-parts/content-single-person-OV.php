@@ -50,11 +50,11 @@ $social_links = gk_build_social_links( $contact );
         <?php
         if ( $www ) :
 			?>
-            <p><a href="<?php echo esc_url( $www ); ?>" target="_blank"><i class="fa fa-home"></i> Website</a></p><?php endif; ?>
+            <p><a href="<?php echo esc_url( $www ); ?>" target="_blank" rel="noopener noreferrer"><?php echo gk_icon( 'home' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?> Website</a></p><?php endif; ?>
         <?php
         if ( $email ) :
 			?>
-            <p><a href="mailto:<?php echo esc_attr( $email ); ?>"><i class="fas fa-envelope"></i> E-Mail</a></p><?php endif; ?>
+            <p><a href="mailto:<?php echo esc_attr( $email ); ?>"><?php echo gk_icon( 'envelope' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?> E-Mail</a></p><?php endif; ?>
         <?php gk_social_links_bar( $social_links ); ?>
     </footer>
 </article>

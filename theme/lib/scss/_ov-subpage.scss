@@ -54,13 +54,54 @@
 // ==========================================================================
 
 .subpage__nav {
-    display: none; // hidden on mobile — main/hamburger menu covers navigation
+    display: block;
 
     @media (min-width: 768px) {
-        display: block;
         position: sticky;
         top: calc(var(--space-8) + 60px); // below sticky nav
         align-self: start;
+    }
+}
+
+.subpage__nav-details {
+    .subpage__nav-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--space-3) var(--space-4);
+        background: var(--color-bg-light);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        font-family: var(--font-heading);
+        font-weight: 700;
+        color: var(--color-primary);
+        cursor: pointer;
+        list-style: none;
+        min-height: 44px;
+
+        &::-webkit-details-marker { display: none; }
+
+        .gk-icon {
+            transition: transform 0.2s ease;
+        }
+    }
+
+    &[open] > .subpage__nav-toggle .gk-icon {
+        transform: rotate(180deg);
+    }
+
+    @media (min-width: 768px) {
+        .subpage__nav-toggle { display: none; }
+    }
+
+    @media (max-width: 767px) {
+        &[open] {
+            .subpage__nav-home,
+            .ovnavi,
+            .subpage-nav {
+                margin-top: var(--space-3);
+            }
+        }
     }
 }
 
@@ -252,5 +293,158 @@
 
     .subpage__main .entry-title {
         font-size: var(--font-size-g-l);
+    }
+}
+
+// ==========================================================================
+// OV Werbung (Engagement Landing Page — Design System compliant)
+// ==========================================================================
+
+.ov-werbung {
+    .ov-wb-why,
+    .ov-wb-content,
+    .ov-wb-cta {
+        padding: var(--space-16) 0;
+    }
+
+    .ov-wb-why { background: var(--color-surface); }
+    .ov-wb-content,
+    .ov-wb-cta { background: var(--color-bg); }
+
+    .ov-wb-why__grid,
+    .ov-wb-steps__grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: var(--space-8);
+    }
+
+    .ov-wb-why__card {
+        background: var(--color-bg-light);
+        border-radius: var(--radius-lg);
+        padding: var(--space-8) var(--space-6);
+        text-align: center;
+        border: 1px solid var(--color-border);
+        transition: box-shadow 0.2s ease, transform 0.2s ease;
+
+        &:hover {
+            box-shadow: var(--shadow-md);
+            transform: translateY(-2px);
+        }
+
+        h3 {
+            font-family: var(--font-heading);
+            font-size: 1.25rem;
+            color: var(--color-text);
+            margin: 0 0 var(--space-3);
+        }
+
+        p {
+            margin: 0;
+            color: var(--color-text-muted);
+            line-height: 1.6;
+        }
+    }
+
+    .ov-wb-why__icon {
+        width: 56px;
+        height: 56px;
+        margin: 0 auto var(--space-5);
+        background: var(--color-primary);
+        color: var(--color-text-inverse);
+        border-radius: var(--radius-full);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+    }
+
+    .ov-wb-steps {
+        padding: var(--space-16) 0;
+        background: var(--tanne-700);
+        color: #fff;
+
+        .gk-section-header h2,
+        .gk-section-header p {
+            color: #fff;
+        }
+    }
+
+    .ov-wb-steps__step {
+        text-align: center;
+        padding: var(--space-8) var(--space-6);
+        background: rgba(255, 255, 255, 0.08);
+        border-radius: var(--radius-lg);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+
+        h3 {
+            font-family: var(--font-heading);
+            font-size: 1.2rem;
+            color: #fff;
+            margin: 0 0 var(--space-3);
+        }
+
+        p {
+            margin: 0;
+            color: var(--sand-200);
+            line-height: 1.6;
+        }
+    }
+
+    .ov-wb-steps__num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 48px;
+        height: 48px;
+        border-radius: var(--radius-full);
+        background: var(--klee-600);
+        color: #fff;
+        font-family: var(--font-heading);
+        font-size: 1.4rem;
+        font-weight: 700;
+        margin-bottom: var(--space-5);
+    }
+
+    .ov-wb-content__body {
+        max-width: 800px;
+        margin: 0 auto;
+    }
+
+    .ov-wb-cta__box {
+        max-width: 700px;
+        margin: 0 auto;
+        text-align: center;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-lg);
+        padding: var(--space-12) var(--space-8);
+        box-shadow: var(--shadow-md);
+
+        h2 {
+            font-family: var(--font-heading);
+            font-size: clamp(1.5rem, 4vw, 2rem);
+            color: var(--color-text);
+            margin: 0 0 var(--space-4);
+        }
+
+        > p {
+            color: var(--color-text-muted);
+            max-width: 520px;
+            margin: 0 auto var(--space-6);
+            line-height: 1.6;
+        }
+    }
+
+    .ov-wb-cta__actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-4);
+        justify-content: center;
+        margin-bottom: var(--space-4);
+    }
+
+    .ov-wb-cta__phone {
+        margin: 0;
+        color: var(--color-text-muted);
     }
 }

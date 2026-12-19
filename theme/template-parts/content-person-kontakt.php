@@ -26,10 +26,10 @@ $telefon = get_post_meta( get_the_ID(), 'kr8mb_pers_contact_telefon', true );
         <?php
         if ( $email ) :
 			?>
-            <p><i class="fas fa-envelope"></i> <a href="mailto:<?php echo esc_attr( $email ); ?>"><?php echo esc_html( $email ); ?></a></p><?php endif; ?>
+            <p><?php echo gk_icon( 'envelope' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?> <a href="mailto:<?php echo esc_attr( $email ); ?>"><?php echo esc_html( $email ); ?></a></p><?php endif; ?>
         <?php
         if ( $telefon ) :
 			?>
-            <p><i class="fa fa-phone"></i> <?php echo esc_html( $telefon ); ?></p><?php endif; ?>
+            <p><?php echo gk_icon( 'phone' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG. ?> <?php echo esc_html( $telefon ); ?></p><?php endif; ?>
     </section>
 </article>

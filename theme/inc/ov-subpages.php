@@ -69,6 +69,9 @@ function gk_ov_subpage_url( $term_id, $type ) {
         return '';
     }
     $term = get_term( $term_id, 'gk_zuordnung' );
+    if ( ! $term || is_wp_error( $term ) ) {
+        return '';
+    }
     if ( get_option( 'permalink_structure' ) ) {
         return home_url( user_trailingslashit( get_page_uri( gk_get_ov_public_homepage_id( $term_id ) ) . '/' . $type ) );
     }
@@ -112,17 +115,28 @@ add_action( 'deleted_post', 'gk_ov_subpage_paths_invalidate' );
 add_action( 'created_gk_zuordnung', 'gk_ov_subpage_paths_invalidate' );
 add_action( 'edited_gk_zuordnung', 'gk_ov_subpage_paths_invalidate' );
 add_action( 'delete_gk_zuordnung', 'gk_ov_subpage_paths_invalidate' );
-add_action( 'set_object_terms', 'gk_ov_subpage_paths_invalidate' );
 add_action(
-    'updated_term_meta',
-    static function ( $meta_id, $object_id, $meta_key ) {
-        if ( '_gk_homepage_id' === $meta_key ) {
+    'set_object_terms',
+    static function ( $object_id, $terms, $tt_ids, $taxonomy ) {
+        if ( 'gk_zuordnung' === $taxonomy ) {
             gk_ov_subpage_paths_invalidate();
         }
     },
     10,
-    3
+    4
 );
+foreach ( array( 'added_term_meta', 'updated_term_meta', 'deleted_term_meta' ) as $gk_meta_hook ) {
+    add_action(
+        $gk_meta_hook,
+        static function ( $meta_id, $object_id, $meta_key ) {
+            if ( '_gk_homepage_id' === $meta_key ) {
+                gk_ov_subpage_paths_invalidate();
+            }
+        },
+        10,
+        3
+    );
+}
 
 /**
  * Register the query variable for virtual OV subpages.
@@ -146,19 +160,36 @@ function gk_ov_subpage_rewrite_rules() {
     $paths = gk_ov_subpage_paths();
     $types = implode( '|', array_keys( gk_ov_subpage_types() ) );
     foreach ( $paths as $path => $slug ) {
+        $quoted = preg_quote( $path, '#' );
         add_rewrite_rule(
-            '^' . preg_quote( $path, '#' ) . '/(' . $types . ')/?$',
+            '^' . $quoted . '/(' . $types . ')/?$',
             'index.php?gk_ov_page=$matches[1]&gk_ov_context=' . rawurlencode( $slug ),
             'top'
         );
-        // Readable rubric archives: /{ov-homepage}/rubrik/{rubric}/.
+        // Readable rubric archives: /{chapter-homepage-path}/rubrik/{rubric}/.
         add_rewrite_rule(
-            '^' . preg_quote( $path, '#' ) . '/rubrik/([^/]+)/?$',
+            '^' . $quoted . '/rubrik/([^/]+)/?$',
             'index.php?gk_ov_news=1&gk_ov_context=' . rawurlencode( $slug ) . '&gk_ov_rubric=$matches[1]&gk_ov_rubric_path=1',
             'top'
         );
+        // Collision-free multi-segment chapter team & abteilung routes.
+        add_rewrite_rule(
+            '^' . $quoted . '/team/?$',
+            'index.php?gk_ov_team=1&gk_ov_context=' . rawurlencode( $slug ),
+            'top'
+        );
+        add_rewrite_rule(
+            '^' . $quoted . '/abteilung/([^/]+)/page/([0-9]+)/?$',
+            'index.php?abteilung=$matches[1]&gk_ov_context=' . rawurlencode( $slug ) . '&paged=$matches[2]',
+            'top'
+        );
+        add_rewrite_rule(
+            '^' . $quoted . '/abteilung/([^/]+)/?$',
+            'index.php?abteilung=$matches[1]&gk_ov_context=' . rawurlencode( $slug ),
+            'top'
+        );
     }
-    $signature = md5( 'v2' . wp_json_encode( $paths ) );
+    $signature = md5( 'v3' . wp_json_encode( $paths ) );
     if ( get_option( 'gk_ov_subpage_rules' ) !== $signature ) {
         update_option( 'gk_ov_subpage_rules', $signature, true );
         add_action(
@@ -170,6 +201,23 @@ function gk_ov_subpage_rewrite_rules() {
     }
 }
 add_action( 'init', 'gk_ov_subpage_rewrite_rules', 20 );
+
+/**
+ * Check whether a real page is public and belongs to (or inherits from) the target chapter.
+ *
+ * Prevents a foreign chapter's page from hijacking another chapter's virtual subpage route.
+ *
+ * @param WP_Post|null $page    Matched page object.
+ * @param int          $term_id Target chapter term ID.
+ * @return bool
+ */
+function gk_ov_subpage_real_page_matches_scope( $page, $term_id ) {
+    if ( ! $page || ! gk_public_page_id( $page->ID ) ) {
+        return false;
+    }
+    $page_terms = gk_object_scope_ids( $page->ID );
+    return empty( $page_terms ) || in_array( (int) $term_id, $page_terms, true );
+}
 
 /**
  * Real pages win, and disabled or invalid routes fall back to normal resolution.
@@ -187,7 +235,7 @@ function gk_ov_subpage_request( $vars ) {
     if ( $home ) {
         $path = get_page_uri( $home ) . '/' . $type;
         $page = get_page_by_path( $path, OBJECT, 'page' );
-        if ( $page && 'publish' === $page->post_status ) {
+        if ( gk_ov_subpage_real_page_matches_scope( $page, $term->term_id ) ) {
             return array( 'pagename' => $path );
         }
         if ( gk_ov_subpage_enabled( $term->term_id, $type ) ) {
@@ -233,7 +281,7 @@ function gk_ov_rubric_request( $vars ) {
     $short = sanitize_title( $vars['gk_ov_rubric'] );
     $path  = get_page_uri( $home ) . '/rubrik/' . $short;
     $page  = get_page_by_path( $path, OBJECT, 'page' );
-    if ( $page && 'publish' === $page->post_status ) {
+    if ( gk_ov_subpage_real_page_matches_scope( $page, $term->term_id ) ) {
         return array( 'pagename' => $path );
     }
     $prefixed = get_term_by( 'slug', $term->slug . '-' . $short, 'category' );

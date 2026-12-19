@@ -54,6 +54,8 @@ function gk_person_contact_cb( $post ) {
     $insta     = $get( 'kr8mb_pers_contact_insta' );
     $tiktok    = $get( 'kr8mb_pers_contact_tiktok' );
     $threads   = $get( 'kr8mb_pers_contact_threads' );
+    $bluesky   = $get( 'kr8mb_pers_contact_bluesky' );
+    $youtube   = $get( 'kr8mb_pers_contact_youtube' );
     $anschrift = isset( $values['kr8mb_pers_contact_anschrift'] ) ? $values['kr8mb_pers_contact_anschrift'][0] : '';
     $telefon   = isset( $values['kr8mb_pers_contact_telefon'] ) ? $values['kr8mb_pers_contact_telefon'][0] : '';
 
@@ -87,6 +89,12 @@ function gk_person_contact_cb( $post ) {
         <td><input type="text" name="kr8mb_pers_contact_mastodon" id="kr8mb_pers_contact_mastodon" value="<?php echo esc_attr( $mastodon ); ?>" class="regular-text" /><br><span class="description">URL oder @user@instanz</span></td>
     </tr>
     <tr>
+        <th scope="row"><label for="kr8mb_pers_contact_bluesky">Bluesky</label></th>
+        <td><input type="text" name="kr8mb_pers_contact_bluesky" id="kr8mb_pers_contact_bluesky" value="<?php echo esc_attr( $bluesky ); ?>" class="regular-text" /><br><span class="description"><?php echo esc_html( $hint ); ?></span></td>
+        <th scope="row"><label for="kr8mb_pers_contact_youtube">YouTube</label></th>
+        <td><input type="text" name="kr8mb_pers_contact_youtube" id="kr8mb_pers_contact_youtube" value="<?php echo esc_attr( $youtube ); ?>" class="regular-text" /><br><span class="description"><?php echo esc_html( $hint ); ?></span></td>
+    </tr>
+    <tr>
         <th scope="row"><label for="kr8mb_pers_contact_anschrift">Anschrift</label></th>
         <td><textarea name="kr8mb_pers_contact_anschrift" id="kr8mb_pers_contact_anschrift" rows="3" cols="40"><?php echo esc_textarea( $anschrift ); ?></textarea></td>
         <th scope="row"><label for="kr8mb_pers_contact_telefon">Telefon</label></th>
@@ -102,7 +110,7 @@ function gk_person_contact_cb( $post ) {
  * @param int $post_id Content ID.
  */
 function gk_save_person_contact( $post_id ) {
-    if ( ! gk_can_save_meta( $post_id ) ) {
+    if ( 'person' !== get_post_type( $post_id ) || ! gk_can_save_meta( $post_id ) ) {
 		return;
     }
 
@@ -116,6 +124,8 @@ function gk_save_person_contact( $post_id ) {
         'kr8mb_pers_contact_insta',
         'kr8mb_pers_contact_tiktok',
         'kr8mb_pers_contact_threads',
+        'kr8mb_pers_contact_bluesky',
+        'kr8mb_pers_contact_youtube',
         'kr8mb_pers_contact_telefon',
     );
 
@@ -188,7 +198,7 @@ function gk_page_story_cb( $post ) {
  * @param int $post_id Content ID.
  */
 function gk_save_page_meta( $post_id ) {
-    if ( ! gk_can_save_meta( $post_id ) ) {
+    if ( 'page' !== get_post_type( $post_id ) || ! gk_can_save_meta( $post_id ) ) {
 		return;
     }
 

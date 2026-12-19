@@ -9,6 +9,7 @@
 language_attributes(); ?> class="no-js">
 <head>
     <meta charset="utf-8">
+    <script>document.documentElement.classList.replace('no-js','js');</script>
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
     <meta name="HandheldFriendly" content="True">
     <meta name="MobileOptimized" content="320">
@@ -35,6 +36,23 @@ if ( $gk_is_ov ) {
 	$homepage_id  = $gk_ov_term ? gk_get_ov_homepage_id( $gk_ov_term->term_id ) : 0;
 	$gk_ov_home   = $homepage_id ? get_permalink( $homepage_id ) : home_url( '/' );
 	$gk_ov_header = $gk_ov_term ? gk_get_ov_header( $gk_ov_term->term_id ) : '';
+
+	// Walk up one level in N-layer hierarchies (falls back to root association).
+	$gk_back_url   = home_url( '/' );
+	$gk_back_abbr  = gk_association_label( 'primary', 'abbreviation' );
+	$gk_back_title = 'Zur Hauptseite: ' . gk_association_label();
+	if ( $gk_ov_term && function_exists( 'gk_get_node_parent' ) ) {
+		$gk_parent_node = gk_get_node_parent( $gk_ov_term->term_id );
+		if ( $gk_parent_node && ! gk_is_root_term( $gk_parent_node ) ) {
+			$parent_url = function_exists( 'gk_get_node_public_url' ) ? gk_get_node_public_url( $gk_parent_node->term_id ) : '';
+			if ( $parent_url ) {
+				$parent_level  = function_exists( 'gk_get_node_level' ) ? gk_get_node_level( $gk_parent_node->term_id ) : array();
+				$gk_back_url   = $parent_url;
+				$gk_back_abbr  = ! empty( $parent_level['abbreviation'] ) ? $parent_level['abbreviation'] : $gk_parent_node->name;
+				$gk_back_title = 'Zur übergeordneten Ebene: ' . $gk_parent_node->name;
+			}
+		}
+	}
 }
 ?>
 <body <?php body_class( $gk_is_ov ? 'gk-ov-context' : '' ); ?>>
@@ -85,7 +103,7 @@ if ( $gk_is_ov ) {
         <!-- mobile header -->
         <section class="header-mobile">
             <?php if ( $gk_is_ov ) : ?>
-                <a href="<?php echo esc_url( home_url( '/' ) ); ?>" class="kv-back" title="<?php echo esc_attr( 'Zur Hauptseite: ' . gk_association_label() ); ?>"><?php echo esc_html( gk_association_label( 'primary', 'abbreviation' ) ); ?></a>
+                <a href="<?php echo esc_url( $gk_back_url ); ?>" class="kv-back" title="<?php echo esc_attr( $gk_back_title ); ?>"><?php echo esc_html( $gk_back_abbr ); ?></a>
             <?php endif; ?>
             <a href="<?php echo esc_url( $gk_is_ov ? $gk_ov_home : home_url( '/' ) ); ?>" title="Zur Startseite" class="logolink">
                 <?php if ( file_exists( GK_DIR . '/lib/images/logo_small.png' ) ) : ?>
@@ -93,17 +111,17 @@ if ( $gk_is_ov ) {
                 <?php endif; ?>
                 <span class="gk-site-name"><?php echo $gk_is_ov ? esc_html( $gk_ov_header ) : esc_html( get_bloginfo( 'name' ) ); ?></span>
             </a>
-            <a class="switch-menu" href="#nav-mobile" role="button" aria-expanded="false" aria-controls="nav-mobile" aria-label="Menü öffnen"><span class="fa fa-bars" aria-hidden="true"></span></a>
+            <button type="button" class="switch-menu" aria-expanded="false" aria-controls="nav-mobile" aria-label="Menü öffnen"><?php echo gk_icon( 'bars' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon(). ?></button>
         </section>
     </header>
 
     <!-- mobile menu -->
-    <div id="nav-mobile" aria-label="Menü">
+    <div id="nav-mobile" role="dialog" aria-modal="true" aria-label="Mobiles Menü">
         <div class="nav-mobile-view">
-            <a class="switch-menu" href="#header" role="button"><span class="fa fa-times" aria-hidden="true"></span> Menü schließen</a>
+            <button type="button" class="switch-menu"><?php echo gk_icon( 'times' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon(). ?> Menü schließen</button>
             <div class="logo">
                 <?php if ( $gk_is_ov ) : ?>
-                    <a href="<?php echo esc_url( home_url( '/' ) ); ?>" class="kv-back" title="<?php echo esc_attr( 'Zur Hauptseite: ' . gk_association_label() ); ?>"><?php echo esc_html( gk_association_label( 'primary', 'abbreviation' ) ); ?></a>
+                    <a href="<?php echo esc_url( $gk_back_url ); ?>" class="kv-back" title="<?php echo esc_attr( $gk_back_title ); ?>"><?php echo esc_html( $gk_back_abbr ); ?></a>
                 <?php endif; ?>
                 <a href="<?php echo esc_url( $gk_is_ov ? $gk_ov_home : home_url( '/' ) ); ?>" title="Zur Startseite" class="logolink">
                     <?php if ( file_exists( GK_DIR . '/lib/images/logo_small.png' ) ) : ?>
@@ -117,10 +135,21 @@ if ( $gk_is_ov ) {
             <?php get_search_form(); ?>
 
             <?php if ( $gk_is_ov ) : ?>
-                <nav class="ov" aria-label="Ortsverbandsmenü"><?php gk_ov_navi( $gk_ov_slug ); ?></nav>
+                <nav class="ov" aria-label="Bereichsmenü">
+                    <?php
+                    ob_start();
+                    gk_nav_ov( $gk_ov_slug );
+                    $gk_mobile_ov_menu = trim( ob_get_clean() );
+                    if ( '' !== $gk_mobile_ov_menu ) {
+                        echo $gk_mobile_ov_menu; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Output of wp_nav_menu() / gk_ov_subpage_menu_html().
+                    } else {
+                        gk_ov_navi( $gk_ov_slug );
+                    }
+                    ?>
+                </nav>
             <?php endif; ?>
 
-            <nav class="kv" aria-label="Hauptmenü"><?php gk_nav_mobile(); ?></nav>
+            <nav class="kv" aria-label="Mobiles Hauptmenü"><?php gk_nav_mobile(); ?></nav>
         </div>
         <div class="mobile-overlay"></div>
     </div>
@@ -128,7 +157,7 @@ if ( $gk_is_ov ) {
     <!-- fixed desktop menu -->
     <div class="nav-wrap" id="nav-flyin"><div class="inner">
         <?php if ( $gk_is_ov ) : ?>
-            <a href="<?php echo esc_url( home_url( '/' ) ); ?>" class="kv-back" title="<?php echo esc_attr( 'Zur Hauptseite: ' . gk_association_label() ); ?>"><?php echo esc_html( gk_association_label( 'primary', 'abbreviation' ) ); ?></a>
+            <a href="<?php echo esc_url( $gk_back_url ); ?>" class="kv-back" title="<?php echo esc_attr( $gk_back_title ); ?>"><?php echo esc_html( $gk_back_abbr ); ?></a>
         <?php endif; ?>
         <div class="logo-desktop">
             <a href="<?php echo esc_url( $gk_is_ov ? $gk_ov_home : home_url( '/' ) ); ?>" title="Zur Startseite">
@@ -138,7 +167,7 @@ if ( $gk_is_ov ) {
                 <span class="gk-site-name"><?php echo $gk_is_ov ? esc_html( $gk_ov_header ) : esc_html( get_bloginfo( 'name' ) ); ?></span>
             </a>
         </div>
-        <nav class="nav-main" aria-label="Hauptmenü">
+        <nav class="nav-main" aria-label="Fixiertes Hauptmenü">
             <?php
             if ( $gk_is_ov ) {
 				gk_nav_ov( $gk_ov_slug ); }
@@ -151,7 +180,7 @@ if ( $gk_is_ov ) {
     <div class="nav-wrap inner" id="nav-desktop">
         <nav class="nav-main" id="hauptmenue" aria-label="Hauptmenü">
             <?php if ( $gk_is_ov ) : ?>
-                <a href="<?php echo esc_url( home_url( '/' ) ); ?>" class="kv-back" title="<?php echo esc_attr( 'Zur Hauptseite: ' . gk_association_label() ); ?>"><?php echo esc_html( gk_association_label( 'primary', 'abbreviation' ) ); ?></a>
+                <a href="<?php echo esc_url( $gk_back_url ); ?>" class="kv-back" title="<?php echo esc_attr( $gk_back_title ); ?>"><?php echo esc_html( $gk_back_abbr ); ?></a>
             <?php endif; ?>
             <a href="<?php echo esc_url( $gk_is_ov ? $gk_ov_home : home_url( '/' ) ); ?>" title="Zur Startseite" class="logolink">
                 <?php if ( file_exists( GK_DIR . '/lib/images/logo_small.png' ) ) : ?>
@@ -170,8 +199,13 @@ if ( $gk_is_ov ) {
     <!-- search desktop (below nav) -->
     <div class="search-desktop" id="suche"><div class="inner">
         <?php get_search_form(); ?>
-        <a href="#header"><i class="fa fa-times" aria-hidden="true"></i> Suche schließen</a>
+        <a href="#header"><?php echo gk_icon( 'times' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static inline SVG from gk_icon(). ?> Suche schließen</a>
     </div></div>
 
     <?php gk_context_social_bar(); ?>
+    <?php
+    if ( function_exists( 'gk_render_hierarchy_breadcrumb' ) ) {
+        gk_render_hierarchy_breadcrumb();
+    }
+    ?>
 <!-- end header -->

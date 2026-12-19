@@ -32,14 +32,18 @@ function gk_change_editorial_role( $user_id, $role, $nonce ) {
     if ( ! $user || get_current_user_id() === $user_id || user_can( $user, 'manage_options' ) || ! in_array( $role, gk_editorial_roles(), true ) || ! array_intersect( $user->roles, gk_editorial_roles() ) ) {
         return new WP_Error( 'gk_role_invalid', __( 'Hier können nur andere bestehende Theme-Redaktionskonten geändert werden.', 'neurg-kreisverband' ) );
     }
-    // Preserve the explicitly designated office account and its scope.
-    if ( 'geschaeftsstelle' === $user->user_login && 'gk_kvautor_ov' !== $role ) {
+    // Preserve designated office accounts (filterable or marked via user meta).
+    $protected_logins = (array) apply_filters( 'gk_protected_office_logins', array( 'geschaeftsstelle' ) );
+    $is_protected     = in_array( $user->user_login, $protected_logins, true ) || (bool) get_user_meta( $user_id, '_gk_protected_office', true );
+    if ( $is_protected && 'gk_kvautor_ov' !== $role ) {
         return new WP_Error( 'gk_office_role', __( 'Die Geschäftsstelle behält die Autorenrolle mit Zugang zu allen Bereichen.', 'neurg-kreisverband' ) );
     }
     if ( in_array( $role, array( 'gk_ovadmin', 'gk_ovautor' ), true ) ) {
-        $term = get_term_by( 'slug', $user->user_login, 'gk_zuordnung' );
-        if ( ! $term || 'kreisverband' === $term->slug ) {
-            return new WP_Error( 'gk_role_scope', __( 'Für eine Rolle der Untergliederung muss der Benutzername ihrem bestehenden Zuordnungsslug entsprechen.', 'neurg-kreisverband' ) );
+        $explicit = function_exists( 'gk_get_user_scopes' ) ? gk_get_user_scopes( $user_id ) : array();
+        $term     = get_term_by( 'slug', $user->user_login, 'gk_zuordnung' );
+        $has_leg  = $term && 'kreisverband' !== $term->slug;
+        if ( empty( $explicit ) && ! $has_leg ) {
+            return new WP_Error( 'gk_role_scope', __( 'Für eine Rolle der Untergliederung muss dem Konto eine Gliederung zugeordnet sein (über das Benutzerprofil oder den Benutzernamen).', 'neurg-kreisverband' ) );
         }
     }
     $user->set_role( $role );
@@ -76,8 +80,10 @@ function gk_ov_access_report( $user ) {
         array(
 			'post_type'      => gk_scoped_post_types(),
 			'post_status'    => array( 'publish', 'draft', 'pending', 'private', 'future', 'inherit' ),
-			'posts_per_page' => -1,
+			// phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- Bounded diagnostic audit sample; prevents memory exhaustion on large sites.
+			'posts_per_page' => 500,
 			'fields'         => 'ids',
+			'no_found_rows'  => true,
         )
     );
     foreach ( $ids as $id ) {
@@ -103,6 +109,12 @@ function gk_render_role_overview() {
         echo '<div class="notice ' . ( is_wp_error( $result ) ? 'notice-error' : 'notice-success' ) . '"><p>' . esc_html( is_wp_error( $result ) ? $result->get_error_message() : __( 'Rolle gespeichert.', 'neurg-kreisverband' ) ) . '</p></div>';
     }
     // phpcs:enable WordPress.Security.NonceVerification.Missing
+    // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified explicitly below before running diagnostic check.
+    $check_user_id = isset( $_GET['check_user'] ) ? absint( $_GET['check_user'] ) : 0;
+    // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Verified explicitly below.
+    $check_nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
+    $verified_id = ( $check_user_id && wp_verify_nonce( $check_nonce, 'gk_role_check_' . $check_user_id ) ) ? $check_user_id : 0;
+
     $roles = wp_roles()->roles;
     echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Benutzername', 'neurg-kreisverband' ) . '</th><th>' . esc_html__( 'Theme-Rolle', 'neurg-kreisverband' ) . '</th><th>' . esc_html__( 'Zuständigkeit', 'neurg-kreisverband' ) . '</th><th>' . esc_html__( 'Rolle ändern', 'neurg-kreisverband' ) . '</th></tr></thead><tbody>';
     foreach ( get_users(
@@ -115,9 +127,24 @@ function gk_render_role_overview() {
         foreach ( $user->roles as $role ) {
             $names[] = translate_user_role( $roles[ $role ]['name'] ?? $role );
         }
-        $scope = gk_user_scope( $user );
-        $term  = $scope ? get_term( $scope, 'gk_zuordnung' ) : null;
-        $label = null === $scope ? __( 'Hauptverband und alle Untergliederungen', 'neurg-kreisverband' ) : ( $term && ! is_wp_error( $term ) ? $term->name : __( 'Keine gültige Verbandszuordnung – Zugriff gesperrt', 'neurg-kreisverband' ) );
+        $allowed  = function_exists( 'gk_user_allowed_term_ids' ) ? gk_user_allowed_term_ids( $user ) : null;
+        $scope    = gk_user_scope( $user );
+        $explicit = function_exists( 'gk_get_user_scopes' ) ? gk_get_user_scopes( $user->ID ) : array();
+        if ( null === $allowed ) {
+            $label = __( 'Hauptverband und alle Untergliederungen', 'neurg-kreisverband' );
+        } elseif ( ! empty( $explicit ) ) {
+            $parts = array();
+            foreach ( $explicit as $entry ) {
+                $t = get_term( $entry['term_id'], 'gk_zuordnung' );
+                if ( $t instanceof WP_Term ) {
+                    $parts[] = $t->name . ( $entry['include_descendants'] ? ' (' . __( 'inkl. Untergliederungen', 'neurg-kreisverband' ) . ')' : '' );
+                }
+            }
+            $label = ! empty( $parts ) ? implode( ', ', $parts ) : __( 'Keine gültige Verbandszuordnung – Zugriff gesperrt', 'neurg-kreisverband' );
+        } else {
+            $term  = $scope ? get_term( $scope, 'gk_zuordnung' ) : null;
+            $label = ( $term && ! is_wp_error( $term ) ) ? $term->name : __( 'Keine gültige Verbandszuordnung – Zugriff gesperrt', 'neurg-kreisverband' );
+        }
         echo '<tr><td>' . esc_html( $user->user_login ) . '</td><td>' . esc_html( implode( ', ', $names ) ) . '</td><td>' . esc_html( $label ) . '</td><td>';
         if ( get_current_user_id() !== $user->ID && ! user_can( $user, 'manage_options' ) ) {
             echo '<form method="post"><input type="hidden" name="gk_role_user" value="' . esc_attr( $user->ID ) . '">';
@@ -132,23 +159,38 @@ function gk_render_role_overview() {
         }
         echo '</td></tr>';
         if ( $scope && array_intersect( array( 'gk_ovadmin', 'gk_ovautor' ), $user->roles ) ) {
-            echo '<tr><td colspan="4"><details><summary>' . esc_html__( 'Tatsächliche Bereichsrechte prüfen', 'neurg-kreisverband' ) . '</summary>';
-            $report = gk_ov_access_report( $user );
-            $labels = array(
-                'upload'           => __( 'Medien hochladen', 'neurg-kreisverband' ),
-                'page_templates'   => __( 'Seitenvorlagen verwenden', 'neurg-kreisverband' ),
-                'global_design'    => __( 'Globales Design bearbeiten', 'neurg-kreisverband' ),
-                'global_settings'  => __( 'Globale Einstellungen bearbeiten', 'neurg-kreisverband' ),
-                'own_editable'     => __( 'Bearbeitbare eigene Inhalte', 'neurg-kreisverband' ),
-                'foreign_editable' => __( 'Bearbeitbare fremde Inhalte (erwartet: 0)', 'neurg-kreisverband' ),
-                'checked'          => __( 'Geprüfte Inhalte', 'neurg-kreisverband' ),
-            );
-            echo '<ul>';
-            foreach ( $report as $key => $value ) {
-                $display = is_bool( $value ) ? ( $value ? __( 'Ja', 'neurg-kreisverband' ) : __( 'Nein', 'neurg-kreisverband' ) ) : (string) $value;
-                echo '<li>' . esc_html( $labels[ $key ] . ': ' . $display ) . '</li>';
+            echo '<tr><td colspan="4">';
+            if ( $verified_id === (int) $user->ID ) {
+                $report = gk_ov_access_report( $user );
+                $labels = array(
+                    'upload'           => __( 'Medien hochladen', 'neurg-kreisverband' ),
+                    'page_templates'   => __( 'Seitenvorlagen verwenden', 'neurg-kreisverband' ),
+                    'global_design'    => __( 'Globales Design bearbeiten', 'neurg-kreisverband' ),
+                    'global_settings'  => __( 'Globale Einstellungen bearbeiten', 'neurg-kreisverband' ),
+                    'own_editable'     => __( 'Bearbeitbare eigene Inhalte', 'neurg-kreisverband' ),
+                    'foreign_editable' => __( 'Bearbeitbare fremde Inhalte (erwartet: 0)', 'neurg-kreisverband' ),
+                    'checked'          => __( 'Geprüfte Inhalte', 'neurg-kreisverband' ),
+                );
+                echo '<strong>' . esc_html__( 'Bereichsrechte-Prüfung:', 'neurg-kreisverband' ) . '</strong><ul>';
+                foreach ( $report as $key => $value ) {
+                    $display = is_bool( $value ) ? ( $value ? __( 'Ja', 'neurg-kreisverband' ) : __( 'Nein', 'neurg-kreisverband' ) ) : (string) $value;
+                    echo '<li>' . esc_html( $labels[ $key ] . ': ' . $display ) . '</li>';
+                }
+                echo '</ul>';
+            } else {
+                $check_url = wp_nonce_url(
+                    add_query_arg(
+                        array(
+                            'page'       => 'gk-role-overview',
+                            'check_user' => $user->ID,
+                        ),
+                        admin_url( 'users.php' )
+                    ),
+                    'gk_role_check_' . $user->ID
+                );
+                echo '<a class="button button-small" href="' . esc_url( $check_url ) . '">' . esc_html__( 'Tatsächliche Bereichsrechte prüfen', 'neurg-kreisverband' ) . '</a>';
             }
-            echo '</ul></details></td></tr>';
+            echo '</td></tr>';
         }
     }
     echo '</tbody></table></div>';

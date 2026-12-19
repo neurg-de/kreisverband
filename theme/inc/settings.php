@@ -183,15 +183,11 @@ function gk_sanitize_homepage_settings( $input ) {
  * @return mixed
  */
 function gk_homepage_option( $key, $default = '' ) { // phpcs:ignore Universal.NamingConventions.NoReservedKeywordParameterNames.defaultFound -- Preserve the public parameter name for PHP named-argument callers.
-    static $opts         = null;
-    static $variant_opts = null;
-
-    if ( null === $opts ) {
-        $opts         = get_option( 'gk_homepage', array() );
-        $variant      = $opts['home_variant'] ?? 'neue-energie';
-        $all_variants = $opts['variants'] ?? array();
-        $variant_opts = $all_variants[ $variant ] ?? array();
-    }
+    $opts         = get_option( 'gk_homepage', array() );
+    $opts         = is_array( $opts ) ? $opts : array();
+    $variant      = $opts['home_variant'] ?? 'neue-energie';
+    $all_variants = isset( $opts['variants'] ) && is_array( $opts['variants'] ) ? $opts['variants'] : array();
+    $variant_opts = isset( $all_variants[ $variant ] ) && is_array( $all_variants[ $variant ] ) ? $all_variants[ $variant ] : array();
 
     // Top-level keys (home_variant itself).
     if ( 'home_variant' === $key ) {

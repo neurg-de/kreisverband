@@ -87,6 +87,16 @@ function gk_association_types() {
 			'plural'       => 'Unterbezirke',
 			'abbreviation' => 'UB',
 		),
+        'basisgruppe'     => array(
+			'singular'     => 'Basisgruppe',
+			'plural'       => 'Basisgruppen',
+			'abbreviation' => 'BG',
+		),
+        'arbeitsgruppe'   => array(
+			'singular'     => 'Arbeitsgruppe',
+			'plural'       => 'Arbeitsgruppen',
+			'abbreviation' => 'AG',
+		),
     );
 }
 
@@ -172,6 +182,37 @@ function gk_sanitize_association_structure( $input ) {
     }
     $prefix                        = $input['secondary_url_prefix'] ?? '';
     $clean['secondary_url_prefix'] = is_string( $prefix ) ? sanitize_title( $prefix ) : '';
+
+    // Optional deeper default levels (Depth 2..N) for multi-layer hierarchies.
+    $clean['levels'] = array();
+    if ( ! empty( $input['levels'] ) && is_array( $input['levels'] ) ) {
+        $types = gk_association_types();
+        foreach ( $input['levels'] as $depth_key => $lvl ) {
+            $depth_num = (int) $depth_key;
+            if ( $depth_num < 2 || $depth_num > 10 || ! is_array( $lvl ) ) {
+                continue;
+            }
+            $lvl_type = sanitize_key( (string) ( $lvl['type'] ?? '' ) );
+            if ( isset( $types[ $lvl_type ] ) ) {
+                $clean['levels'][ $depth_num ] = array(
+                    'type'   => $lvl_type,
+                    'prefix' => sanitize_text_field( (string) ( $lvl['prefix'] ?? '' ) ),
+                );
+            } elseif ( 'custom' === $lvl_type ) {
+                $sing = sanitize_text_field( (string) ( $lvl['singular'] ?? '' ) );
+                $plur = sanitize_text_field( (string) ( $lvl['plural'] ?? '' ) );
+                $abbr = sanitize_text_field( (string) ( $lvl['abbreviation'] ?? '' ) );
+                if ( '' !== $sing && '' !== $plur && '' !== $abbr ) {
+                    $clean['levels'][ $depth_num ] = array(
+                        'type'         => 'custom',
+                        'singular'     => $sing,
+                        'plural'       => $plur,
+                        'abbreviation' => $abbr,
+                    );
+                }
+            }
+        }
+    }
     return $clean;
 }
 
@@ -217,13 +258,19 @@ add_filter( 'gettext_with_context', 'gk_association_role_label', 10, 3 );
  * @return array Template names.
  */
 function gk_association_page_templates( $templates ) {
+    // Remove dev-only Kitchen Sink template from production page template picker.
+    if ( ! ( defined( 'WP_DEBUG' ) && WP_DEBUG ) ) {
+        unset( $templates['page-kitchen-sink.php'] );
+    }
+    $abbr = gk_association_label( 'secondary', 'abbreviation' );
     foreach ( array(
-		'page-OV.php'      => '-Startseite',
-		'page-ov-info.php' => '-Unterseite',
-		'page-ov-news.php' => '-Aktuelles',
+		'page-OV.php'         => '-Startseite',
+		'page-OVsubpages.php' => '-Unterseite',
+		'page-ov-info.php'    => '-Unterseite',
+		'page-ov-news.php'    => '-Aktuelles',
 	) as $file => $suffix ) {
         if ( isset( $templates[ $file ] ) ) {
-            $templates[ $file ] = gk_association_label( 'secondary', 'abbreviation' ) . $suffix;
+            $templates[ $file ] = $abbr . $suffix;
         }
     }
     return $templates;

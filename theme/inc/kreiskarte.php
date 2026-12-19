@@ -25,7 +25,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @param string $points_str Points str.
  */
 function gk_parse_polygon_points( $points_str ) {
-    $nums      = preg_split( '/\s+/', trim( $points_str ) );
+    $nums      = preg_split( '/[\s,]+/', trim( $points_str ), -1, PREG_SPLIT_NO_EMPTY );
     $coords    = array();
     $num_count = count( $nums );
     for ( $i = 0; $i < $num_count - 1; $i += 2 ) {
@@ -85,6 +85,10 @@ function gk_polygon_centroid( $polygon ) {
     $cy   = 0;
     $n    = count( $polygon );
 
+    if ( 0 === $n ) {
+        return array( 0.0, 0.0 );
+    }
+
     for ( $i = 0, $j = $n - 1; $i < $n; $j = $i++ ) {
         $a     = $polygon[ $i ];
         $b     = $polygon[ $j ];
@@ -119,6 +123,9 @@ function gk_polygon_centroid( $polygon ) {
  * @return array [ x, y, distance ]
  */
 function gk_polylabel( $polygon, $precision = 1.0 ) {
+    if ( empty( $polygon ) ) {
+        return array( 0.0, 0.0, 0.0 );
+    }
     $min_x = PHP_FLOAT_MAX;
     $min_y = PHP_FLOAT_MAX;
     $max_x = -PHP_FLOAT_MAX;
@@ -196,19 +203,29 @@ function gk_polylabel( $polygon, $precision = 1.0 ) {
  * @param array $data Data.
  */
 function gk_get_municipality_labels( $data ) {
-    static $cache          = null;
-    static $municipalities = null;
-    if ( null !== $cache && $municipalities === $data['municipalities'] ) {
-        return $cache;
+    static $cache   = array();
+    $municipalities = isset( $data['municipalities'] ) && is_array( $data['municipalities'] ) ? $data['municipalities'] : array();
+    $hash           = md5( (string) wp_json_encode( $municipalities ) );
+    if ( isset( $cache[ $hash ] ) ) {
+        return $cache[ $hash ];
     }
 
-    $municipalities = $data['municipalities'];
-    $cache          = array();
-    foreach ( $data['municipalities'] as $slug => $muni ) {
-        $polygon = gk_parse_polygon_points( $muni['polygon'] );
+    $transient_key = 'gk_map_labels_' . substr( $hash, 0, 16 );
+    $stored        = get_transient( $transient_key );
+    if ( is_array( $stored ) ) {
+        $cache[ $hash ] = $stored;
+        return $stored;
+    }
+
+    $computed = array();
+    foreach ( $municipalities as $slug => $muni ) {
+        if ( ! is_array( $muni ) ) {
+            continue;
+        }
+        $polygon = gk_parse_polygon_points( (string) ( $muni['polygon'] ?? '' ) );
         $result  = gk_polylabel( $polygon, 1.0 );
 
-        $name   = $muni['name'];
+        $name   = (string) ( $muni['name'] ?? $slug );
         $radius = $result[2];
 
         // Size category based on inscribed circle radius.
@@ -246,7 +263,7 @@ function gk_get_municipality_labels( $data ) {
             $lines = array( $line1, $line2 );
         }
 
-        $cache[ $slug ] = array(
+        $computed[ $slug ] = array(
             'x'      => round( $result[0], 1 ),
             'y'      => round( $result[1], 1 ),
             'radius' => round( $radius, 1 ),
@@ -255,7 +272,9 @@ function gk_get_municipality_labels( $data ) {
         );
     }
 
-    return $cache;
+    set_transient( $transient_key, $computed, DAY_IN_SECONDS );
+    $cache[ $hash ] = $computed;
+    return $computed;
 }
 
 
@@ -273,16 +292,23 @@ function gk_has_kreiskarte_data() {
  * Load the geographic data from the JSON config.
  */
 function gk_get_kreiskarte_data() {
-    $saved = get_option( 'gk_kreiskarte_data' );
+    static $default_data = false;
+    $saved               = get_option( 'gk_kreiskarte_data' );
     if ( is_array( $saved ) && ! empty( $saved['municipalities'] ) ) {
         return $saved;
     }
+    if ( false !== $default_data ) {
+        return $default_data;
+    }
     if ( ! file_exists( GK_DIR . '/lib/data/kreiskarte.json' ) ) {
+        $default_data = null;
         return null;
     }
     // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reads the bundled local default, never a remote URL.
-    $json = file_get_contents( GK_DIR . '/lib/data/kreiskarte.json' );
-    return json_decode( $json, true );
+    $json         = file_get_contents( GK_DIR . '/lib/data/kreiskarte.json' );
+    $decoded      = json_decode( (string) $json, true );
+    $default_data = is_array( $decoded ) ? $decoded : null;
+    return $default_data;
 }
 
 /**
@@ -433,74 +459,67 @@ function gk_render_kreiskarte( $args = array() ) {
     $defaults = array(
         'class'     => 'kreiskarte',
         'max_width' => '700px',
+        'term_id'   => 0,
+        'zuordnung' => '',
     );
     $args     = wp_parse_args( $args, $defaults );
 
-    $data = gk_get_kreiskarte_data();
+    $node_id = (int) $args['term_id'];
+    if ( ! $node_id && ! empty( $args['zuordnung'] ) ) {
+        $found_term = get_term_by( 'slug', sanitize_title( $args['zuordnung'] ), 'gk_zuordnung' );
+        $node_id    = $found_term instanceof WP_Term ? (int) $found_term->term_id : 0;
+    }
+
+    $data = ( $node_id && function_exists( 'gk_get_node_map_data' ) ) ? gk_get_node_map_data( $node_id ) : gk_get_kreiskarte_data();
 
     // Fallback: no map data → render list.
     if ( ! $data || empty( $data['municipalities'] ) ) {
         return gk_render_ov_list( $args );
     }
 
-    $ov_data  = gk_get_ov_terms_by_slug();
-    $view_box = $data['_meta']['viewBox'];
-    $labels   = gk_get_municipality_labels( $data );
+    $ov_data      = gk_get_ov_terms_by_slug();
+    $view_box     = $data['_meta']['viewBox'] ?? '0 0 400 400';
+    $labels       = gk_get_municipality_labels( $data );
+    $uid          = wp_unique_id( 'kreiskarte-' );
+    $svg_id       = $uid . '-svg';
+    $title_id     = $uid . '-title';
+    $desc_id      = $uid . '-desc';
+    $child_plural = function_exists( 'gk_get_child_level_label' ) ? gk_get_child_level_label( $node_id, 'plural' ) : gk_association_label( 'secondary', 'plural' );
 
     ob_start();
     ?>
     <div class="<?php echo esc_attr( $args['class'] ); ?>" style="max-width: <?php echo esc_attr( $args['max_width'] ); ?>; margin: 0 auto;">
-        <svg id="kreiskarte-svg" xmlns="http://www.w3.org/2000/svg"
+        <svg id="<?php echo esc_attr( $svg_id ); ?>" class="gk-map-svg" xmlns="http://www.w3.org/2000/svg"
             version="1.1" viewBox="<?php echo esc_attr( $view_box ); ?>" role="group"
-            aria-labelledby="kreiskarte-title kreiskarte-desc">
-            <title id="kreiskarte-title"><?php echo esc_html( $data['_meta']['title'] ?? 'Verbandskarte' ); ?> – Verbandskarte</title>
-            <desc id="kreiskarte-desc"><?php echo esc_html( 'Interaktive Karte: ' . gk_association_label( 'secondary', 'plural' ) . ' (' . count( $data['municipalities'] ) . ' Gebiete).' ); ?></desc>
+            aria-labelledby="<?php echo esc_attr( $title_id . ' ' . $desc_id ); ?>">
+            <title id="<?php echo esc_attr( $title_id ); ?>"><?php echo esc_html( $data['_meta']['title'] ?? 'Verbandskarte' ); ?> – Verbandskarte</title>
+            <desc id="<?php echo esc_attr( $desc_id ); ?>"><?php echo esc_html( 'Interaktive Karte: ' . $child_plural . ' (' . count( $data['municipalities'] ) . ' Gebiete).' ); ?></desc>
 
             <style>
                 /*
                  * Map tokens — built from Grüne design system
                  * (Klee, Tanne, Sand, Himmel scales)
-                 *
-                 * WCAG AA contrast (normal text >= 4.5 : 1):
-                 *   Label on OV:       #002216 / #CCE7D7  = 14 : 1
-                 *   Label on OG:       #002216 / #E5F3EB  = 16 : 1
-                 *   Label on Werbung:  #002216 / #FAF8F4  = 18 : 1
-                 *   Label on Link:     #002216 / #fff     = 19 : 1
-                 *   Hover label:       #fff    / #005538  =  9 : 1
-                 *   Dark label on OV:  #F7F4ED / #1a3d30  = 10 : 1
-                 *   Dark hover label:  #fff    / #008939  =  5 : 1
                  */
                 :root {
-                    /* Borders & interactive */
                     --kk-stroke:       var(--tanne-600, #005538);
                     --kk-hover:        var(--tanne-600, #005538);
                     --kk-focus:        #fff;
-
-                    /* Polygon fills — green = established, neutral = not */
                     --kk-fill-ov:      var(--klee-100, #CCE7D7);
                     --kk-fill-og:      var(--klee-50,  #E5F3EB);
                     --kk-fill-werbung: var(--sand-100, #FAF8F4);
                     --kk-fill-link:    #fff;
                     --kk-fill-keine:   var(--gray-200, #E8EAEA);
-
-                    /* District outline */
                     --kk-district:     var(--tanne-600, #005538);
-
-                    /* Water */
                     --kk-lake:         var(--himmel-500, #3CB4E4);
                     --kk-lake-stroke:  var(--himmel-700, #0981B1);
-
-                    /* Labels */
                     --kk-label:        var(--tanne-900, #002216);
                     --kk-label-hover:  #fff;
                 }
 
-                /* ── District outline ──────────────────────── */
-                .district-shadow { fill: var(--kk-district); opacity: .12; }
-                .district-fill   { fill: var(--kk-district); }
+                .gk-map-svg .district-shadow { fill: var(--kk-district); opacity: .12; }
+                .gk-map-svg .district-fill   { fill: var(--kk-district); }
 
-                /* ── Polygons ──────────────────────────────── */
-                #kreiskarte-municipalities :is(polygon, path) {
+                .gk-map-municipalities :is(polygon, path) {
                     fill: var(--kk-fill-ov);
                     stroke: var(--kk-stroke);
                     stroke-width: 1;
@@ -510,41 +529,27 @@ function gk_render_kreiskarte( $args = array() ) {
                     transition: fill .2s ease;
                     cursor: pointer;
                 }
-                #kreiskarte-municipalities a:hover :is(polygon, path),
-                #kreiskarte-municipalities a:focus :is(polygon, path) {
+                .gk-map-municipalities a:hover :is(polygon, path),
+                .gk-map-municipalities a:focus :is(polygon, path) {
                     fill: var(--kk-hover);
                 }
-                #kreiskarte-municipalities a:focus-visible :is(polygon, path) {
+                .gk-map-municipalities a:focus-visible :is(polygon, path) {
                     stroke: var(--kk-focus);
                     stroke-width: 3;
                 }
 
-                /* Type variants */
-                #kreiskarte-municipalities .ov-ortsgruppe :is(polygon, path) {
-                    fill: var(--kk-fill-og);
-                }
-                #kreiskarte-municipalities .ov-werbung :is(polygon, path) {
-                    fill: var(--kk-fill-werbung);
-                    stroke-dasharray: 4 2;
-                }
-                #kreiskarte-municipalities .ov-link :is(polygon, path) {
-                    fill: var(--kk-fill-link);
-                }
-                #kreiskarte-municipalities .ov-inactive :is(polygon, path) {
-                    fill: var(--kk-fill-keine);
-                    cursor: default;
-                    opacity: .6;
-                }
+                .gk-map-municipalities .ov-ortsgruppe :is(polygon, path) { fill: var(--kk-fill-og); }
+                .gk-map-municipalities .ov-werbung :is(polygon, path) { fill: var(--kk-fill-werbung); stroke-dasharray: 4 2; }
+                .gk-map-municipalities .ov-link :is(polygon, path) { fill: var(--kk-fill-link); }
+                .gk-map-municipalities .ov-inactive :is(polygon, path) { fill: var(--kk-fill-keine); cursor: default; opacity: .6; }
 
-                /* ── Water ─────────────────────────────────── */
-                #kreiskarte-water path {
+                .gk-map-water path {
                     fill: var(--kk-lake);
                     stroke: var(--kk-lake-stroke);
                     opacity: .7;
                 }
 
-                /* ── Labels ────────────────────────────────── */
-                #kreiskarte-labels text {
+                .gk-map-labels text {
                     font-family: 'PT Sans', sans-serif;
                     font-weight: 700;
                     fill: var(--kk-label);
@@ -553,29 +558,24 @@ function gk_render_kreiskarte( $args = array() ) {
                     pointer-events: none;
                     transition: fill .2s, opacity .2s;
                 }
-                #kreiskarte-labels .kk-label--lg { font-size: 12px; }
-                #kreiskarte-labels .kk-label--md { font-size: 10px; }
-                #kreiskarte-labels .kk-label--sm { font-size: 8.5px; }
-                #kreiskarte-labels .kk-label--hover { fill: var(--kk-label-hover); }
+                .gk-map-labels .kk-label--lg { font-size: 12px; }
+                .gk-map-labels .kk-label--md { font-size: 10px; }
+                .gk-map-labels .kk-label--sm { font-size: 8.5px; }
+                .gk-map-labels .kk-label--hover { fill: var(--kk-label-hover); }
 
-                /* ── Dark mode ─────────────────────────────── */
                 @media (prefers-color-scheme: dark) {
                     :root {
                         --kk-stroke:       var(--klee-400,  #66B888);
                         --kk-hover:        var(--klee-600,  #008939);
                         --kk-focus:        var(--sonne-600, #FFF17A);
-
                         --kk-fill-ov:      #1a3d30;
                         --kk-fill-og:      #15332a;
                         --kk-fill-werbung: #112a22;
                         --kk-fill-link:    #183530;
                         --kk-fill-keine:   #0f2920;
-
                         --kk-district:     #0a1f18;
-
                         --kk-lake:         var(--himmel-700, #0981B1);
                         --kk-lake-stroke:  #066a90;
-
                         --kk-label:        var(--sand-200, #F7F4ED);
                         --kk-label-hover:  #fff;
                     }
@@ -583,13 +583,17 @@ function gk_render_kreiskarte( $args = array() ) {
             </style>
 
             <!-- District outline -->
-            <g id="kreiskarte-districts">
+            <g class="gk-map-districts">
+                <?php if ( ! empty( $data['district']['shadow'] ) ) : ?>
                 <path class="district-shadow" d="<?php echo esc_attr( $data['district']['shadow'] ); ?>" fill-rule="evenodd"/>
+                <?php endif; ?>
+                <?php if ( ! empty( $data['district']['fill'] ) ) : ?>
                 <path class="district-fill" d="<?php echo esc_attr( $data['district']['fill'] ); ?>" fill-rule="evenodd"/>
+                <?php endif; ?>
             </g>
 
             <!-- Municipality polygons -->
-            <g id="kreiskarte-municipalities">
+            <g class="gk-map-municipalities">
                 <?php
                 foreach ( $data['municipalities'] as $slug => $muni ) :
                     $type = $muni['type'] ?? 'ov';
@@ -606,7 +610,7 @@ function gk_render_kreiskarte( $args = array() ) {
                     <?php endif; ?>
                         <?php if ( ! empty( $muni['path'] ) ) : ?>
                         <path d="<?php echo esc_attr( $muni['path'] ); ?>" fill-rule="evenodd"/>
-                        <?php else : ?>
+                        <?php elseif ( ! empty( $muni['polygon'] ) ) : ?>
                         <polygon points="<?php echo esc_attr( $muni['polygon'] ); ?>"/>
                         <?php endif; ?>
                         <title><?php echo esc_html( $muni['name'] . ( $link ? '' : ' – ' . __( 'Im Aufbau', 'neurg-kreisverband' ) ) ); ?></title>
@@ -619,14 +623,14 @@ function gk_render_kreiskarte( $args = array() ) {
             </g>
 
             <!-- Water bodies -->
-            <g id="kreiskarte-water">
-                <?php foreach ( $data['water'] as $id => $path ) : ?>
-                <path id="<?php echo esc_attr( $id ); ?>" d="<?php echo esc_attr( $path ); ?>" stroke-miterlimit="10"/>
+            <g class="gk-map-water">
+                <?php foreach ( (array) ( $data['water'] ?? array() ) as $id => $path ) : ?>
+                <path d="<?php echo esc_attr( $path ); ?>" stroke-miterlimit="10"/>
                 <?php endforeach; ?>
             </g>
 
-            <!-- Labels: auto-centered via polylabel algorithm -->
-            <g id="kreiskarte-labels">
+            <!-- Labels: auto-centered via polylabel algorithm (decorative for AT; region names live on links above) -->
+            <g class="gk-map-labels" aria-hidden="true">
                 <?php
                 foreach ( $data['municipalities'] as $slug => $muni ) :
                     $label = $labels[ $slug ] ?? null;
@@ -653,7 +657,14 @@ function gk_render_kreiskarte( $args = array() ) {
             </g>
 
         </svg>
-        <p class="gk-map-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap-Mitwirkende</a></p>
+        <div class="gk-map-footer">
+            <ul class="gk-map-legend" aria-label="<?php esc_attr_e( 'Kartenlegende', 'neurg-kreisverband' ); ?>">
+                <li><span class="gk-map-swatch gk-map-swatch--ov" aria-hidden="true"></span> <?php echo esc_html( $child_plural ); ?></li>
+                <li><span class="gk-map-swatch gk-map-swatch--link" aria-hidden="true"></span> <?php esc_html_e( 'Eigene Website', 'neurg-kreisverband' ); ?></li>
+                <li><span class="gk-map-swatch gk-map-swatch--keine" aria-hidden="true"></span> <?php esc_html_e( 'Im Aufbau', 'neurg-kreisverband' ); ?></li>
+            </ul>
+            <p class="gk-map-attribution"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap-Mitwirkende</a></p>
+        </div>
     </div>
     <?php
     return ob_get_clean();
@@ -673,27 +684,44 @@ function gk_render_kreiskarte_responsive( $args = array() ) {
     $defaults = array(
         'class'     => 'kreiskarte-responsive',
         'max_width' => '700px',
+        'term_id'   => 0,
+        'zuordnung' => '',
     );
     $args     = wp_parse_args( $args, $defaults );
 
-    $data    = gk_get_kreiskarte_data();
-    $ov_data = gk_get_ov_terms_by_slug();
-    $has_map = $data && ! empty( $data['municipalities'] );
+    $node_id = (int) $args['term_id'];
+    if ( ! $node_id && ! empty( $args['zuordnung'] ) ) {
+        $found_term = get_term_by( 'slug', sanitize_title( $args['zuordnung'] ), 'gk_zuordnung' );
+        $node_id    = $found_term instanceof WP_Term ? (int) $found_term->term_id : 0;
+    }
 
-    // Build OV list data (for both list view and bottom sheet).
-    $ov_items = array();
+    $data         = ( $node_id && function_exists( 'gk_get_node_map_data' ) ) ? gk_get_node_map_data( $node_id ) : gk_get_kreiskarte_data();
+    $ov_data      = gk_get_ov_terms_by_slug();
+    $has_map      = $data && ! empty( $data['municipalities'] );
+    $child_sing   = function_exists( 'gk_get_child_level_label' ) ? gk_get_child_level_label( $node_id, 'singular' ) : gk_association_label( 'secondary' );
+    $child_plural = function_exists( 'gk_get_child_level_label' ) ? gk_get_child_level_label( $node_id, 'plural' ) : gk_association_label( 'secondary', 'plural' );
+
+    // Build list data (for both desktop/mobile searchable list and bottom sheet).
+    $ov_items   = array();
+    $seen_slugs = array();
     if ( $has_map ) {
         foreach ( $data['municipalities'] as $slug => $muni ) {
             $type = $muni['type'] ?? 'ov';
             $link = gk_get_municipality_url( $slug, $muni, $ov_data );
             $type = gk_municipality_link_type( $link, $type );
 
-            $ov_items[] = array(
-                'slug' => $slug,
-                'name' => $muni['name'],
-                'type' => $type,
-                'link' => $link,
+            $ov_items[]          = array(
+                'slug'        => $slug,
+                'name'        => $muni['name'] ?? $slug,
+                'type'        => $type,
+                'link'        => $link,
+                'parent_name' => '',
+                'descendant'  => false,
             );
+            $seen_slugs[ $slug ] = true;
+            if ( ! empty( $muni['ovSlug'] ) ) {
+                $seen_slugs[ $muni['ovSlug'] ] = true;
+            }
         }
         usort(
             $ov_items,
@@ -701,8 +729,23 @@ function gk_render_kreiskarte_responsive( $args = array() ) {
 				return strcasecmp( $a['name'], $b['name'] );
 			}
         );
+    } elseif ( $node_id && function_exists( 'gk_get_node_children' ) ) {
+        foreach ( gk_get_node_children( $node_id ) as $child ) {
+            $ov                         = $ov_data[ $child->slug ] ?? null;
+            $url                        = $ov ? $ov->homepage_url : gk_get_ov_url( $child->term_id );
+            $ov_type                    = $ov ? $ov->type : gk_get_ov_type( $child->term_id );
+            $ov_items[]                 = array(
+                'slug'        => $child->slug,
+                'name'        => $child->name,
+                'type'        => gk_municipality_link_type( $url, $ov_type ),
+                'link'        => $url,
+                'parent_name' => '',
+                'descendant'  => false,
+            );
+            $seen_slugs[ $child->slug ] = true;
+        }
     } elseif ( ! empty( $ov_data ) ) {
-        // No map data — build from terms.
+        // No map data — build from direct root children.
         uasort(
             $ov_data,
             function ( $a, $b ) {
@@ -710,46 +753,72 @@ function gk_render_kreiskarte_responsive( $args = array() ) {
 			}
         );
         foreach ( $ov_data as $slug => $ov ) {
-            $ov_items[] = array(
-                'slug' => $slug,
-                'name' => $ov->name,
-                'type' => gk_municipality_link_type( $ov->homepage_url, $ov->type ),
-                'link' => $ov->homepage_url,
+            $ov_items[]          = array(
+                'slug'        => $slug,
+                'name'        => $ov->name,
+                'type'        => gk_municipality_link_type( $ov->homepage_url, $ov->type ),
+                'link'        => $ov->homepage_url,
+                'parent_name' => '',
+                'descendant'  => false,
             );
+            $seen_slugs[ $slug ] = true;
+        }
+    }
+
+    // Append deeper nested descendants (Depth > parent_depth + 1) so cross-level search finds any sub-chapter instantly.
+    if ( function_exists( 'gk_get_node_descendants' ) ) {
+        $base_depth = ( $node_id && ! gk_is_root_term( $node_id ) ) ? gk_get_node_depth( $node_id ) : 0;
+        foreach ( gk_get_node_descendants( $node_id ) as $desc ) {
+            if ( isset( $seen_slugs[ $desc->slug ] ) || gk_get_node_depth( $desc->term_id ) <= $base_depth + 1 ) {
+                continue;
+            }
+            $ov                        = $ov_data[ $desc->slug ] ?? null;
+            $url                       = $ov ? $ov->homepage_url : gk_get_ov_url( $desc->term_id );
+            $ov_type                   = $ov ? $ov->type : gk_get_ov_type( $desc->term_id );
+            $p_term                    = gk_get_node_parent( $desc->term_id );
+            $ov_items[]                = array(
+                'slug'        => $desc->slug,
+                'name'        => $desc->name,
+                'type'        => gk_municipality_link_type( $url, $ov_type ),
+                'link'        => $url,
+                'parent_name' => $p_term ? $p_term->name : '',
+                'descendant'  => true,
+            );
+            $seen_slugs[ $desc->slug ] = true;
         }
     }
 
     ob_start();
     ?>
-    <div class="<?php echo esc_attr( $args['class'] ); ?>">
+    <div class="<?php echo esc_attr( $args['class'] ); ?>" data-has-map="<?php echo $has_map ? '1' : '0'; ?>">
 
-        <!-- Search + toggle bar -->
+        <!-- Search + toggle bar (always visible on desktop AND mobile) -->
         <div class="gk-ov-toolbar">
             <div class="gk-ov-search-wrap">
-                <input type="text"
+                <input type="search"
                         class="gk-ov-search"
-                        placeholder="<?php echo esc_attr( gk_association_label( 'secondary' ) . ' suchen…' ); ?>"
-                        aria-label="<?php echo esc_attr( gk_association_label( 'secondary' ) . ' suchen' ); ?>" />
+                        placeholder="<?php echo esc_attr( $child_sing . ' suchen…' ); ?>"
+                        aria-label="<?php echo esc_attr( $child_sing . ' suchen' ); ?>" />
                 <span class="gk-ov-search-icon" aria-hidden="true">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <?php echo gk_icon( 'search' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG icon. ?>
                 </span>
             </div>
             <?php if ( $has_map ) : ?>
             <button type="button" class="gk-ov-toggle gk-btn gk-btn--primary" aria-pressed="false"
-                    data-label-map="Karte anzeigen" data-label-list="Liste anzeigen">
+                    data-label-map="<?php esc_attr_e( 'Karte anzeigen', 'neurg-kreisverband' ); ?>" data-label-list="<?php esc_attr_e( 'Liste anzeigen', 'neurg-kreisverband' ); ?>">
                 <span class="gk-ov-toggle__icon-map" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+                    <?php echo gk_icon( 'map' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG icon. ?>
                 </span>
                 <span class="gk-ov-toggle__icon-list" aria-hidden="true">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                    <?php echo gk_icon( 'list' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG icon. ?>
                 </span>
-                <span class="gk-ov-toggle__label">Karte anzeigen</span>
+                <span class="gk-ov-toggle__label"><?php esc_html_e( 'Karte anzeigen', 'neurg-kreisverband' ); ?></span>
             </button>
             <?php endif; ?>
         </div>
 
-        <!-- LIST VIEW (default on mobile) -->
-        <div class="gk-ov-list-view" role="navigation" aria-label="<?php echo esc_attr( gk_association_label( 'secondary', 'plural' ) ); ?>">
+        <!-- LIST VIEW (default on mobile; toggled or search-triggered on desktop) -->
+        <div class="gk-ov-list-view" role="navigation" aria-label="<?php echo esc_attr( $child_plural ); ?>">
             <?php
             foreach ( $ov_items as $item ) :
                 $type_label = '';
@@ -765,20 +834,27 @@ function gk_render_kreiskarte_responsive( $args = array() ) {
                 if ( ! $item['link'] ) {
                     $type_label = __( 'Im Aufbau', 'neurg-kreisverband' );
                 }
+                $is_desc      = ! empty( $item['descendant'] );
+                $search_index = trim( $item['name'] . ' ' . $item['parent_name'] );
 				?>
 				<?php if ( $item['link'] ) : ?>
-            <a href="<?php echo esc_url( $item['link'] ); ?>" class="gk-ov-chip"
+            <a href="<?php echo esc_url( $item['link'] ); ?>" class="gk-ov-chip<?php echo $is_desc ? ' gk-ov-chip--descendant' : ''; ?>"
                 data-ov-slug="<?php echo esc_attr( $item['slug'] ); ?>"
-                data-ov-name="<?php echo esc_attr( $item['name'] ); ?>">
+                data-ov-name="<?php echo esc_attr( $search_index ); ?>"<?php echo $is_desc ? ' data-descendant="1" hidden' : ''; ?>>
             <?php else : ?>
-            <div class="gk-ov-chip gk-ov-chip--inactive"
+            <div class="gk-ov-chip gk-ov-chip--inactive<?php echo $is_desc ? ' gk-ov-chip--descendant' : ''; ?>"
                 data-ov-slug="<?php echo esc_attr( $item['slug'] ); ?>"
-                data-ov-name="<?php echo esc_attr( $item['name'] ); ?>">
+                data-ov-name="<?php echo esc_attr( $search_index ); ?>"<?php echo $is_desc ? ' data-descendant="1" hidden' : ''; ?>>
             <?php endif; ?>
                 <span class="gk-ov-chip__arrow" aria-hidden="true">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12H3M21 12l-7-7M21 12l-7 7"/></svg>
+                    <?php echo gk_icon( 'arrow-right', array( 'size' => '14px' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static SVG icon. ?>
                 </span>
-                <span class="gk-ov-chip__name"><?php echo esc_html( $item['name'] ); ?></span>
+                <span class="gk-ov-chip__name">
+                    <?php echo esc_html( $item['name'] ); ?>
+                    <?php if ( ! empty( $item['parent_name'] ) ) : ?>
+                        <small class="gk-ov-chip__parent"><?php echo esc_html( $item['parent_name'] ); ?></small>
+                    <?php endif; ?>
+                </span>
                 <?php if ( $type_label ) : ?>
                     <span class="gk-ov-chip__badge"><?php echo esc_html( $type_label ); ?></span>
                 <?php endif; ?>
@@ -803,6 +879,7 @@ else :
                 array(
 					'max_width' => $args['max_width'],
 					'class'     => 'kreiskarte gk-ov-map-svg',
+					'term_id'   => $node_id,
                 )
             );
             ?>
@@ -837,6 +914,8 @@ function gk_shortcode_kreiskarte( $atts ) {
         array(
 			'class'     => 'kreiskarte',
 			'max_width' => '700px',
+			'zuordnung' => '',
+			'term_id'   => 0,
         ),
         $atts,
         'kreiskarte'
