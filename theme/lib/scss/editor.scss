@@ -19,6 +19,15 @@
     font-display: swap;
 }
 
+@font-face {
+    font-family: 'GrueneType';
+    src: url(../fonts/GrueneTypeNeue-Regular.woff2) format('woff2'),
+         url(../fonts/GrueneTypeNeue-Regular.woff) format('woff');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}
+
 body {
     font-family: 'PT Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
     font-size: 1.0625rem;

@@ -18,6 +18,11 @@
     font-display: swap;
 }
 
-// GrueneTypeNeue is proprietary and never hotlinked from external servers (DSGVO).
-// Chapters with a party license can self-host it via Customizer → Theme-Einstellungen;
-// otherwise headings fall back cleanly to the locally bundled PT Sans Bold.
+@font-face {
+    font-family: 'GrueneType';
+    src: url(../fonts/GrueneTypeNeue-Regular.woff2) format('woff2'),
+         url(../fonts/GrueneTypeNeue-Regular.woff) format('woff');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+}

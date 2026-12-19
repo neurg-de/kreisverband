@@ -130,7 +130,9 @@ function gk_check_theme_update( $update, $theme_data, $theme_slug, $locales ) { 
 	if ( ! empty( $update ) ) {
 		return $update;
 	}
-	$manifest = gk_fetch_update_manifest();
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- WordPress core triggers update check via ?force-check=1 on update-core.php.
+	$force    = ! empty( $_GET['force-check'] );
+	$manifest = gk_fetch_update_manifest( $force );
 	if ( ! $manifest ) {
 		return false;
 	}

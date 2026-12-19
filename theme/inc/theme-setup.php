@@ -194,8 +194,8 @@ function gk_theme_customizer( $wp_customize ) {
     $wp_customize->add_control(
         'gk_heading_font_url',
         array(
-			'label'       => __( 'Lokale Überschriften-Schriftart (GrueneTypeNeue)', 'neurg-kreisverband' ),
-			'description' => __( 'Optional: Lade die lizenzierte GrueneTypeNeue (.woff2 oder .woff) auf den eigenen Server hoch und füge die lokale URL hier ein. Ohne Eintrag wird die eingebundene PT Sans verwendet – ohne externe Server-Anfragen (DSGVO-konform).', 'neurg-kreisverband' ),
+			'label'       => __( 'Eigene lokale Überschriften-Schriftart (optional)', 'neurg-kreisverband' ),
+			'description' => __( 'Standardmäßig ist GrueneTypeNeue lokal im Theme eingebunden (100 % DSGVO-konform). Optional kannst du hier eine andere eigene Schriftdatei (.woff2 oder .woff) vom selben Server angeben.', 'neurg-kreisverband' ),
 			'section'     => 'gk_theme',
 			'type'        => 'url',
         )

@@ -90,7 +90,7 @@ Unter **Startseite gestalten** kannst du:
 
 ## 8. Rechtliches, DSGVO & Updates
 
-- **Keine externen Dienste:** Neurg lädt von sich aus keine externen Schriften, keine Icon-CDNs und keine Tracker. Optional kannst du eine lizenzierte lokale `GrueneTypeNeue`-Schrift unter **Design → Customizer → Schriftart (Lokal)** von deiner eigenen Domain einbinden.
+- **Keine externen Dienste:** Neurg lädt von sich aus keine externen Schriften, keine Icon-CDNs und keine Tracker. Sowohl die Parteischrift `GrueneTypeNeue` als auch `PT Sans` und alle Icons werden direkt lokal vom eigenen Server ausgeliefert (100 % DSGVO-konform).
 - **Automatische 1-Klick-Updates:** Neue Neurg-Versionen erscheinen automatisch unter **Dashboard → Aktualisierungen** und lassen sich mit einem Klick einspielen.
 - **Erste Hilfe bei 404-Seiten:** Unter **Einstellungen → Permalinks** einmal ohne Änderungen auf **Änderungen speichern** klicken.
 - **Hilfe & Austausch:** In der Neurg Signal-Gruppe (Link auf [neurg.de](https://neurg.de)) helfen sich Grüne Verbände gegenseitig.

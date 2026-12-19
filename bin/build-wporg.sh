@@ -45,9 +45,16 @@ find "$BUILD_DIR/$THEME_SLUG/inc" -maxdepth 1 -type f \
 rm -rf "$BUILD_DIR/$THEME_SLUG/inc/home-variants"
 rm -f "$BUILD_DIR/$THEME_SLUG/inc/dev-seed-data.php"
 
-# WordPress.org themes must not declare an external Update URI.
+# WordPress.org themes must not declare an external Update URI or bundle proprietary party fonts.
 sed '/^Update URI:/d' "$BUILD_DIR/$THEME_SLUG/style.css" > "$BUILD_DIR/$THEME_SLUG/style.css.tmp"
 mv "$BUILD_DIR/$THEME_SLUG/style.css.tmp" "$BUILD_DIR/$THEME_SLUG/style.css"
+rm -f "$BUILD_DIR/$THEME_SLUG/lib/fonts/GrueneTypeNeue-"* "$BUILD_DIR/$THEME_SLUG/lib/fonts/BereitBold-"*
+for css_file in "$BUILD_DIR/$THEME_SLUG/lib/css/main.css" "$BUILD_DIR/$THEME_SLUG/lib/css/editor.css"; do
+    if [[ -f "$css_file" ]]; then
+        perl -0777 -pe "s/\@font-face\{font-family:['\"]?GrueneType['\"]?[^}]*\}//g" "$css_file" > "${css_file}.tmp"
+        mv "${css_file}.tmp" "$css_file"
+    fi
+done
 
 cat > "$BUILD_DIR/$THEME_SLUG/functions.php" <<'PHP'
 <?php

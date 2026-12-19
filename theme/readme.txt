@@ -4,7 +4,7 @@ Contributors: severinkistner
 Requires at least: 6.4
 Tested up to: 6.9
 Requires PHP: 8.1
-Stable tag: 0.12.0
+Stable tag: 0.12.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -51,6 +51,11 @@ Als Administrator unter Verband eine Untergliederung anlegen und eine lokale Sta
 Keine. Alle Funktionen (Events, SEO, Kontaktformular, Cookie-Consent) sind im Theme integriert.
 
 == Changelog ==
+
+= 0.12.1 =
+* Offizielle Parteischrift „GrueneTypeNeue“ direkt lokal im Theme gebündelt (WOFF2 + WOFF) – sofortige Darstellung in Frontend und Block-Editor, komplett DSGVO-konform ohne externe Server-Anfragen.
+* WordPress.org-Split-Build schließt geschützte Parteischriften automatisch sauber aus (fällt dort auf gebündelte PT Sans + optionale lokale Schriftart zurück).
+* 1-Klick-Updater reagiert beim Klick auf „Erneut prüfen“ in Dashboard → Aktualisierungen nun sofort ohne Cache-Verzögerung.
 
 = 0.12.0 =
 * Beliebig tiefe Verbands-Hierarchie (N-Ebenen): Bundesverband, Landesverband, Bezirksverband, Kreisverband, Ortsverband, Stadtteilgruppe, Basisgruppe und Arbeitsgruppen beliebig tief verschachtelbar — vollständig abwärtskompatibel zu bestehenden 2-Ebenen-Installationen.

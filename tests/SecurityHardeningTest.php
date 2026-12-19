@@ -174,6 +174,11 @@ class SecurityHardeningTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'www.gruene.de/fonts', (string) $main_css );
 		$this->assertStringNotContainsString( 'www.gruene.de/fonts', (string) $editor_css );
 
+		// Official Green Party heading font is self-hosted locally (DSGVO-safe, zero external requests).
+		$this->assertFileExists( GK_DIR . '/lib/fonts/GrueneTypeNeue-Regular.woff2' );
+		$this->assertStringContainsString( 'GrueneTypeNeue-Regular.woff2', (string) $main_css );
+		$this->assertStringContainsString( 'GrueneTypeNeue-Regular.woff2', (string) $editor_css );
+
 		// Verify theme-setup no longer registers FontAwesome CDN.
 		do_action( 'wp_enqueue_scripts' );
 		$this->assertFalse( wp_style_is( 'fontawesome', 'registered' ) );
